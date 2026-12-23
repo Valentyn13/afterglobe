@@ -1,13 +1,17 @@
-import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { Picture } from '../data/library';
 import { colors, radius } from '../theme/theme';
 import { text } from '../text';
 import { Icon } from './Icon';
+import { PhotoImage } from './PhotoImage';
 import { Press } from './Press';
 import { Tick } from './Tick';
 import { Txt } from './Txt';
 
 export type TileProps = {
-  photo: ImageSourcePropType;
+  photo: Picture;
+  /** Loads a sharper copy, for a tile wider than half the screen. */
+  large?: boolean;
   /** What the picture is, for screen readers. For example "Photo, 14 May 2025". */
   label: string;
   state?: 'normal' | 'selected' | 'kept';
@@ -26,7 +30,7 @@ export const formatLength = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function PhotoTile({ photo, label, state = 'normal', seconds, previewOnly, more, onPress, style }: TileProps) {
+export function PhotoTile({ photo, large, label, state = 'normal', seconds, previewOnly, more, onPress, style }: TileProps) {
   const says = [
     label,
     state === 'kept' && text.tile.kept,
@@ -43,7 +47,7 @@ export function PhotoTile({ photo, label, state = 'normal', seconds, previewOnly
       accessibilityState={{ selected: state === 'selected' }}
       onPress={onPress}
       style={[styles.tile, style]}>
-      <Image source={photo} resizeMode="cover" style={styles.fill} />
+      <PhotoImage photo={photo} large={large} style={styles.fill} />
       {state !== 'normal' && <View style={[styles.edge, state === 'kept' ? styles.kept : styles.selected]} />}
       {seconds != null && (
         <View style={[styles.chip, styles.length]}>

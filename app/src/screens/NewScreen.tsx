@@ -50,13 +50,14 @@ function GroupPhotos({ group, big }: { group: NewGroup; big: boolean }) {
     <PhotoTile
       key={i}
       photo={photo}
+      large={big && i === 0}
       label={`${text.photo}, ${group.place}`}
       more={i === 2 && group.count > 3 ? group.count - 3 : undefined}
       onPress={() => navigate('ChoosePhotos', { group: group.id })}
       style={big && i === 0 ? styles.big : big ? styles.fill : styles.grow}
     />
   ));
-  return <View style={styles.photos}>{first}{big ? <View style={styles.column}>{rest}</View> : rest}</View>;
+  return <View style={styles.photos}>{first}{big ? <View style={styles.column}>{rest}</View> : rest}{!big && rest.length < 2 && <View style={{ flex: 2 - rest.length }} />}</View>;
 }
 
 const styles = StyleSheet.create({

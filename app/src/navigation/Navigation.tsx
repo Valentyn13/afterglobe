@@ -71,6 +71,7 @@ export function Navigation() {
             <Root.Screen name="Viewer" component={ViewerScreen} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />
+            {__DEV__ && <Root.Screen name="PhotoCheck" getComponent={() => require('../dev/PhotoCheckScreen').PhotoCheckScreen} />}
             {__DEV__ && <Root.Screen name="Parts" getComponent={() => require('../dev/PartsScreen').PartsScreen} />}
           </Root.Group>
         )}

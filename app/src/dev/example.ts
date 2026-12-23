@@ -26,4 +26,10 @@ export const EXAMPLE: Library = {
   ],
   unplaced: 6,
   hiddenAreas: 1,
+  dots: [
+    { lat: 49.84, lng: 24.02, kept: true },
+    { lat: 38.72, lng: -9.15, kept: true },
+    { lat: 41.89, lng: 12.51, kept: true },
+    { lat: 50.45, lng: 30.52, kept: false },
+  ],
 };

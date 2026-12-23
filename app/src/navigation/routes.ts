@@ -19,6 +19,8 @@ export type RootParams = {
   Viewer: { id: string };
   /** Development only. */
   Parts: undefined;
+  /** Development only. */
+  PhotoCheck: undefined;
 };
 
 declare global {

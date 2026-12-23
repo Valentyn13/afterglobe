@@ -8,45 +8,37 @@ private struct PhotoIndexError: LocalizedError {
   var errorDescription: String? { message }
 }
 
+/// The first batch is small, so the first dots appear quickly.
+private let firstBatch = 40
+private let batchSize = 200
+private let previewSize = 1600
+private let largestThumbnail = 512
+
 public class PhotoIndexModule: Module {
+  private let lock = NSLock()
+  private var stoppedScans = Set<Int>()
+  /// The app may read a video of the photo library only while this object exists.
+  private var openVideo: AVURLAsset?
+
   public func definition() -> ModuleDefinition {
     Name("PhotoIndex")
-    Events("onBatch")
+    Events("onBatch", "onDownload")
+    Constant("previewFolder") { Self.previews.absoluteString }
 
     // iOS gives apps with photo access the location too. Android needs a separate permission.
     Function("hasLocationAccess") { true }
 
-    AsyncFunction("scan") { (batchSize: Int, _: Int, since: Double) -> [String: Any] in
-      let start = CFAbsoluteTimeGetCurrent()
-      // Taken before reading, so a photo saved during the scan is reported later, not lost.
-      let token = try Self.encode(PHPhotoLibrary.shared().currentChangeToken)
-      let options = Self.newestFirst()
-      if since > 0 {
-        options.predicate = NSPredicate(format: "creationDate >= %@", Date(timeIntervalSince1970: since / 1000) as NSDate)
-      }
-      let assets = PHAsset.fetchAssets(with: options)
-      let queryMs = Self.ms(since: start)
-      var batch: [[String: Any]] = []
-      var firstBatchMs: Int?
-
-      assets.enumerateObjects { asset, index, _ in
-        batch.append(Self.item(asset))
-        if batch.count == batchSize || index == assets.count - 1 {
-          self.sendEvent("onBatch", ["items": batch, "total": assets.count])
-          if firstBatchMs == nil { firstBatchMs = Self.ms(since: start) }
-          batch = []
-        }
-      }
-      return [
-        "token": token, "total": assets.count, "queryMs": queryMs,
-        "firstBatchMs": firstBatchMs ?? 0, "totalMs": Self.ms(since: start)
-      ]
+    AsyncFunction("scan") { (scan: Int, from: Double, to: Double) async throws -> [String: Any] in
+      try self.scan(scan, from: from, to: to)
+    }
+    Function("stopScan") { (scan: Int) in
+      self.lock.withLock { _ = self.stoppedScans.insert(scan) }
     }
 
-    AsyncFunction("changesSince") { (token: String, _: [String]) -> [String: Any] in
+    AsyncFunction("changesSince") { (token: String, _: [String]) async throws -> [String: Any] in
       guard let data = Data(base64Encoded: token),
-        let since = try NSKeyedUnarchiver.unarchivedObject(ofClass: PHPersistentChangeToken.self, from: data)
-      else { return ["rescan": true] }
+        let since = try? NSKeyedUnarchiver.unarchivedObject(ofClass: PHPersistentChangeToken.self, from: data)
+      else { return ["rescan": true, "idsChanged": false] }
 
       let library = PHPhotoLibrary.shared()
       let next = try Self.encode(library.currentChangeToken)
@@ -59,72 +51,68 @@ public class PhotoIndexModule: Module {
           deleted.formUnion(details.deletedLocalIdentifiers)
         }
       } catch let error as PHPhotosError where error.code == .persistentChangeTokenExpired || error.code == .persistentChangeDetailsUnavailable {
-        return ["rescan": true]
+        return ["rescan": true, "idsChanged": false]
       }
-      added.subtract(deleted)
       updated.subtract(added)
-      updated.subtract(deleted)
-
-      var items: [[String: Any]] = []
-      PHAsset.fetchAssets(withLocalIdentifiers: Array(added), options: Self.newestFirst())
-        .enumerateObjects { asset, _, _ in items.append(Self.item(asset)) }
-      return ["rescan": false, "token": next, "added": items, "updated": updated.count, "deletedIds": Array(deleted)]
+      // A photo can come back after it was deleted, so ask the library what is there now.
+      let addedItems = Self.items(added), updatedItems = Self.items(updated)
+      let present = Set((addedItems + updatedItems).compactMap { $0["id"] as? String })
+      return [
+        "rescan": false, "token": next, "added": addedItems, "updated": updatedItems,
+        "deletedIds": Array(deleted.subtracting(present))
+      ]
     }
 
-    AsyncFunction("thumbnail") { (id: String) -> String? in
+    // Ids on iOS do not change, so there is no need to search by date.
+    AsyncFunction("find") { (known: [[String: Any]]) async -> [[String: Any]] in
+      Self.items(Set(known.compactMap { $0["id"] as? String }))
+    }
+
+    AsyncFunction("picture") { (id: String, size: Int) async -> String? in
       guard let asset = Self.asset(id) else { return nil }
-      let options = PHImageRequestOptions()
-      options.isSynchronous = true
-      options.deliveryMode = .highQualityFormat
-      options.resizeMode = .fast
-      options.isNetworkAccessAllowed = false
-      var uri: String?
-      PHImageManager.default().requestImage(
-        for: asset, targetSize: CGSize(width: 180, height: 180), contentMode: .aspectFill, options: options
-      ) { image, _ in
-        if let data = image?.jpegData(compressionQuality: 0.7) {
-          uri = "data:image/jpeg;base64," + data.base64EncodedString()
-        }
+      // The date is part of the name, so an edited photo gets a new picture.
+      let changed = Int(asset.modificationDate?.timeIntervalSince1970 ?? 0)
+      let name = id.replacingOccurrences(of: "/", with: "_") + "-\(changed)-\(size).jpg"
+      let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("pictures/\(name)")
+      if !FileManager.default.fileExists(atPath: file.path) {
+        do { try Self.write(await self.open(asset, size: size), to: file) } catch { return nil }
       }
-      return uri
+      return file.absoluteString
     }
 
-    // Asks for originals with downloads turned off, to find photos that are only in iCloud.
-    AsyncFunction("checkCloud") { (sampleSize: Int) -> [String: Any]? in
-      let assets = PHAsset.fetchAssets(with: .image, options: Self.newestFirst())
-      let step = max(1, assets.count / max(1, sampleSize))
-      let options = PHImageRequestOptions()
-      options.isSynchronous = true
-      options.isNetworkAccessAllowed = false
-      var checked = 0, inCloud = 0, inCloudWithLocation = 0
-      for index in stride(from: 0, to: assets.count, by: step) where checked < sampleSize {
-        let asset = assets.object(at: index)
-        checked += 1
-        PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { _, _, _, info in
-          if (info?[PHImageResultIsInCloudKey] as? NSNumber)?.boolValue == true {
-            inCloud += 1
-            if asset.location != nil { inCloudWithLocation += 1 }
-          }
-        }
+    AsyncFunction("videoFile") { (id: String) async throws -> String in
+      guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Video not found") }
+      let video = try await self.loadVideo(asset)
+      if let file = video as? AVURLAsset {
+        self.lock.withLock { self.openVideo = file }
+        return file.url.absoluteString
       }
-      return ["checked": checked, "inCloud": inCloud, "inCloudWithLocation": inCloudWithLocation]
+      // Slow motion has no file of its own, so make one.
+      let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+      guard let session = AVAssetExportSession(asset: video, presetName: AVAssetExportPresetHighestQuality) else {
+        throw PhotoIndexError(message: "This video cannot be played")
+      }
+      session.outputURL = file
+      session.outputFileType = .mov
+      await session.export()
+      guard session.status == .completed else { throw session.error ?? PhotoIndexError(message: "This video cannot be played") }
+      return file.absoluteString
     }
 
-    AsyncFunction("findLargeVideo") { () -> [String: Any]? in
-      var found: PHAsset?
-      PHAsset.fetchAssets(with: .video, options: Self.newestFirst()).enumerateObjects { asset, _, stop in
-        if min(asset.pixelWidth, asset.pixelHeight) > 1080 && asset.duration <= 60 {
-          found = asset
-          stop.pointee = true
-        }
-      }
-      return found.map(Self.item)
+    AsyncFunction("savePreview") { (id: String) async throws -> String in
+      guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Photo not found") }
+      let name = "\(UUID().uuidString).jpg"
+      try Self.write(await self.open(asset, size: previewSize), to: Self.previews.appendingPathComponent(name))
+      return name
+    }
+    AsyncFunction("deletePreview") { (name: String) async in
+      try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
     }
 
     AsyncFunction("reduceVideo") { (id: String) async throws -> [String: Any] in
       guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Video not found") }
       let loadStart = CFAbsoluteTimeGetCurrent()
-      let source = try await Self.loadVideo(asset)
+      let source = try await self.loadVideo(asset)
       let loadMs = Self.ms(since: loadStart)
 
       let output = FileManager.default.temporaryDirectory.appendingPathComponent("reduced-\(UUID().uuidString).mp4")
@@ -144,13 +132,36 @@ public class PhotoIndexModule: Module {
         "before": try await Self.describe(source), "after": try await Self.describe(AVURLAsset(url: output))
       ]
     }
+  }
 
-    AsyncFunction("saveState") { (json: String) in
-      try json.write(to: Self.stateFile(), atomically: true, encoding: .utf8)
+  private func scan(_ scan: Int, from: Double, to: Double) throws -> [String: Any] {
+    // Taken before reading, so a photo saved during the scan is reported later, not lost.
+    let token = try Self.encode(PHPhotoLibrary.shared().currentChangeToken)
+    let options = Self.newestFirst()
+    var limits: [NSPredicate] = []
+    if from > 0 { limits.append(NSPredicate(format: "creationDate >= %@", Date(timeIntervalSince1970: from / 1000) as NSDate)) }
+    if to > 0 { limits.append(NSPredicate(format: "creationDate < %@", Date(timeIntervalSince1970: to / 1000) as NSDate)) }
+    if !limits.isEmpty { options.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: limits) }
+    let assets = PHAsset.fetchAssets(with: options)
+    var batch: [[String: Any]] = []
+    var waiting = 0, sent = 0, stopped = false
+
+    assets.enumerateObjects { asset, index, stop in
+      waiting += 1
+      if let item = Self.item(asset) { batch.append(item) }
+      guard waiting == (index < firstBatch ? firstBatch : batchSize) || index == assets.count - 1 else { return }
+      if self.lock.withLock({ self.stoppedScans.contains(scan) }) {
+        stopped = true
+        stop.pointee = true
+        return
+      }
+      sent += batch.count
+      self.sendEvent("onBatch", ["scan": scan, "items": batch, "done": index + 1, "total": assets.count])
+      batch = []
+      waiting = 0
     }
-    AsyncFunction("loadState") { () -> String? in
-      try? String(contentsOf: Self.stateFile(), encoding: .utf8)
-    }
+    self.lock.withLock { _ = self.stoppedScans.remove(scan) }
+    return ["token": token, "sent": sent, "stopped": stopped]
   }
 
   private static func newestFirst() -> PHFetchOptions {
@@ -163,11 +174,23 @@ public class PhotoIndexModule: Module {
     PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
   }
 
-  private static func item(_ asset: PHAsset) -> [String: Any] {
+  private static func items(_ ids: Set<String>) -> [[String: Any]] {
+    guard !ids.isEmpty else { return [] }
+    var items: [[String: Any]] = []
+    PHAsset.fetchAssets(withLocalIdentifiers: Array(ids), options: newestFirst()).enumerateObjects { asset, _, _ in
+      if let item = item(asset) { items.append(item) }
+    }
+    return items
+  }
+
+  /// Nil for screenshots, screen recordings and sound files.
+  private static func item(_ asset: PHAsset) -> [String: Any]? {
+    guard asset.mediaType == .image || asset.mediaType == .video,
+      !asset.mediaSubtypes.contains(.photoScreenshot), !asset.mediaSubtypes.contains(.videoScreenRecording)
+    else { return nil }
     var item: [String: Any] = [
       "id": asset.localIdentifier,
       "video": asset.mediaType == .video,
-      "screenshot": asset.mediaSubtypes.contains(.photoScreenshot) || asset.mediaSubtypes.contains(.videoScreenRecording),
       "width": asset.pixelWidth, "height": asset.pixelHeight, "seconds": asset.duration
     ]
     if let date = asset.creationDate { item["takenAt"] = date.timeIntervalSince1970 * 1000 }
@@ -179,9 +202,38 @@ public class PhotoIndexModule: Module {
     return item
   }
 
-  private static func loadVideo(_ asset: PHAsset) async throws -> AVAsset {
+  /// Opens a photo, or a frame of a video. A large one is downloaded from iCloud when it is not on the phone.
+  private func open(_ asset: PHAsset, size: Int) async throws -> UIImage {
+    let options = PHImageRequestOptions()
+    options.deliveryMode = .highQualityFormat
+    options.resizeMode = .fast
+    options.isNetworkAccessAllowed = size > largestThumbnail
+    options.progressHandler = { progress, _, _, _ in self.sendEvent("onDownload", ["id": asset.localIdentifier, "progress": progress]) }
+    // A small picture fills a square, so its short side must be large enough. iOS never makes a picture larger here.
+    let long = Double(max(asset.pixelWidth, asset.pixelHeight, 1)), short = Double(max(min(asset.pixelWidth, asset.pixelHeight), 1))
+    let scale = min(1, Double(size) / (size > largestThumbnail ? long : short))
+    let target = CGSize(width: Double(asset.pixelWidth) * scale, height: Double(asset.pixelHeight) * scale)
+    return try await withCheckedThrowingContinuation { continuation in
+      PHImageManager.default().requestImage(for: asset, targetSize: target, contentMode: .aspectFit, options: options) { image, info in
+        if let image {
+          continuation.resume(returning: image)
+        } else {
+          continuation.resume(throwing: info?[PHImageErrorKey] as? Error ?? PhotoIndexError(message: "The photo could not be opened"))
+        }
+      }
+    }
+  }
+
+  private static func write(_ image: UIImage, to file: URL) throws {
+    guard let data = image.jpegData(compressionQuality: 0.82) else { throw PhotoIndexError(message: "The picture could not be saved") }
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try data.write(to: file, options: .atomic)
+  }
+
+  private func loadVideo(_ asset: PHAsset) async throws -> AVAsset {
     let options = PHVideoRequestOptions()
     options.isNetworkAccessAllowed = true
+    options.progressHandler = { progress, _, _, _ in self.sendEvent("onDownload", ["id": asset.localIdentifier, "progress": progress]) }
     options.version = .current
     options.deliveryMode = .highQualityFormat
     return try await withCheckedThrowingContinuation { continuation in
@@ -226,11 +278,8 @@ public class PhotoIndexModule: Module {
     try NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true).base64EncodedString()
   }
 
-  private static func stateFile() throws -> URL {
-    try FileManager.default
-      .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-      .appendingPathComponent("photo-index.json")
-  }
+  private static let previews = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("previews", isDirectory: true)
 
   private static func ms(since start: CFAbsoluteTime) -> Int {
     Int((CFAbsoluteTimeGetCurrent() - start) * 1000)

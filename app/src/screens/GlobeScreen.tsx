@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
+import { PhotoImage } from '../components/PhotoImage';
 import { Pill } from '../components/Pill';
 import { RoundButton } from '../components/RoundButton';
 import { TOP } from '../components/Screen';
@@ -26,7 +27,7 @@ export function GlobeScreen() {
   const [controls, setControls] = useState(TOUCH);
   return (
     <View style={styles.screen}>
-      <Globe bottom={bottom + controls + 10} />
+      <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + TOP }]}>
         <View pointerEvents="none" style={styles.names}>
           <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
@@ -48,7 +49,7 @@ export function GlobeScreen() {
         </View>
         {newest && (
           <View style={styles.newCard}>
-            <Image source={newest.photos[0]} style={styles.newPhoto} />
+            <PhotoImage photo={newest.photos[0]} style={styles.newPhoto} />
             <View style={styles.newText}>
               <Txt kind="headline">{words.newIn(newest.place)}</Txt>
               <Txt kind="footnote" color="textSecondary">{newest.when}</Txt>

@@ -5,12 +5,12 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
-import android.util.Base64
 import android.util.Size
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -34,13 +34,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -52,82 +53,85 @@ private data class Row(
   val uri: Uri,
   val video: Boolean,
   val takenAt: Long,
-  val folder: String,
-  val screenshot: Boolean,
   val width: Int,
   val height: Int,
-  val seconds: Double
+  val seconds: Double,
+  val bytes: Long
 )
+
+/** The first batch is small, so the first dots appear quickly. */
+private const val FIRST_BATCH = 40
+private const val BATCH = 200
+private const val THREADS = 4
+private const val PREVIEW_SIZE = 1600
+private const val LARGEST_THUMBNAIL = 512
 
 class PhotoIndexModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
-  private val stateFile get() = File(context.filesDir, "photo-index.json")
+  private val previews get() = File(context.filesDir, "previews")
+  private val stoppedScans = ConcurrentHashMap.newKeySet<Int>()
 
   override fun definition() = ModuleDefinition {
     Name("PhotoIndex")
-    Events("onBatch")
+    Events("onBatch", "onDownload")
+    Constant("previewFolder") { Uri.fromFile(previews).toString() }
 
     Function("hasLocationAccess") { hasLocationAccess() }
 
-    AsyncFunction("scan") Coroutine { batchSize: Int, threads: Int, since: Double ->
-      withContext(Dispatchers.IO) {
-        val start = SystemClock.elapsedRealtime()
-        // Taken before reading, so a photo saved during the scan is reported later, not lost.
-        val token = currentToken()
-        val rows = volumes().flatMap { query(it, null, null) }.filter { it.takenAt >= since }.sortedByDescending { it.takenAt }
-        val queryMs = SystemClock.elapsedRealtime() - start
-        var firstBatchMs = 0L
-        val readLocation = hasLocationAccess()
-        val pool = Executors.newFixedThreadPool(threads.coerceIn(1, 8))
-        try {
-          val results = rows.map { row -> pool.submit(Callable { toItem(row, readLocation) }) }
-          results.chunked(batchSize.coerceAtLeast(1)).forEachIndexed { index, chunk ->
-            sendEvent("onBatch", mapOf("items" to chunk.map { it.get() }, "total" to rows.size))
-            if (index == 0) firstBatchMs = SystemClock.elapsedRealtime() - start
-          }
-        } finally {
-          pool.shutdownNow()
-        }
-        mapOf(
-          "token" to token, "total" to rows.size, "queryMs" to queryMs,
-          "firstBatchMs" to firstBatchMs, "totalMs" to SystemClock.elapsedRealtime() - start
-        )
-      }
+    AsyncFunction("scan") Coroutine { scan: Int, from: Double, to: Double ->
+      withContext(Dispatchers.IO) { scan(scan, from.toLong(), to.toLong()) }
     }
+    Function("stopScan") { scan: Int -> stoppedScans.add(scan) }
 
     AsyncFunction("changesSince") Coroutine { token: String, knownIds: List<String> ->
       withContext(Dispatchers.IO) { changesSince(token, knownIds) }
     }
 
-    AsyncFunction("thumbnail") Coroutine { id: String ->
+    AsyncFunction("find") Coroutine { known: List<Map<String, Any?>> ->
       withContext(Dispatchers.IO) {
-        try {
-          val image = context.contentResolver.loadThumbnail(Uri.parse(id), Size(180, 180), null)
-          val bytes = ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
-          "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-        } catch (error: Exception) {
-          null
-        }
+        val dates = known.mapNotNull { (it["takenAt"] as? Number)?.toLong() }.distinct()
+        // The phone allows only a limited number of values in one question.
+        toItems(volumes().flatMap { volume -> dates.chunked(200).flatMap { query(volume, takenOn(it)) } })
       }
     }
 
-    // Android apps only see what is on the phone, so there is nothing to check here.
-    AsyncFunction("checkCloud") { _: Int -> null as Map<String, Any?>? }
+    AsyncFunction("picture") Coroutine { id: String, size: Int ->
+      withContext(Dispatchers.IO) { runCatching { Uri.fromFile(picture(Uri.parse(id), size)).toString() }.getOrNull() }
+    }
 
-    AsyncFunction("findLargeVideo") Coroutine { ->
+    // A video on the phone can be played as it is.
+    AsyncFunction("videoFile") { id: String -> id }
+
+    AsyncFunction("savePreview") Coroutine { id: String ->
       withContext(Dispatchers.IO) {
-        volumes().flatMap { query(it, null, null) }
-          .filter { it.video && minOf(it.width, it.height) > 1080 && it.seconds <= 60 }
-          .maxByOrNull { it.takenAt }
-          ?.let { toItem(it, hasLocationAccess()) }
+        "${UUID.randomUUID()}.jpg".also { write(open(Uri.parse(id), PREVIEW_SIZE), File(previews, it)) }
       }
     }
+    AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
 
     AsyncFunction("reduceVideo") Coroutine { id: String -> reduceVideo(Uri.parse(id)) }
+  }
 
-    AsyncFunction("saveState") { json: String -> stateFile.writeText(json) }
-    AsyncFunction("loadState") { -> if (stateFile.exists()) stateFile.readText() else null }
+  private fun scan(scan: Int, from: Long, to: Long): Map<String, Any?> {
+    // Taken before reading, so a photo saved during the scan is reported later, not lost.
+    val token = currentToken()
+    val rows = volumes().flatMap { query(it, takenBetween(from, to)) }.sortedByDescending { it.takenAt }
+    val readLocation = hasLocationAccess()
+    val pool = Executors.newFixedThreadPool(THREADS)
+    var sent = 0
+    try {
+      val results = rows.map { row -> pool.submit(Callable { toItem(row, readLocation) }) }
+      (listOf(results.take(FIRST_BATCH)) + results.drop(FIRST_BATCH).chunked(BATCH)).forEach { batch ->
+        if (scan in stoppedScans) return@forEach
+        val items = batch.map { it.get() }
+        sent += items.size
+        sendEvent("onBatch", mapOf("scan" to scan, "items" to items, "done" to sent, "total" to rows.size))
+      }
+    } finally {
+      pool.shutdownNow()
+    }
+    return mapOf("token" to token, "sent" to sent, "stopped" to stoppedScans.remove(scan))
   }
 
   private fun hasLocationAccess() =
@@ -147,32 +151,55 @@ class PhotoIndexModule : Module() {
     }
   }.toString()
 
-  private fun query(volume: String, extraWhere: String?, args: Array<String>?): List<Row> {
-    val columns = MediaStore.Files.FileColumns.MEDIA_TYPE
-    val types = "$columns IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-    val where = if (extraWhere == null) types else "$types AND $extraWhere"
+  /** A condition for the media list, with its values. */
+  private data class Where(val sql: String, val values: List<Long>)
+
+  private val taken = MediaStore.MediaColumns.DATE_TAKEN
+  private val modified = MediaStore.MediaColumns.DATE_MODIFIED
+  // Without a date taken, the date of the file counts. The phone keeps that one in seconds.
+  private val noDate = "($taken IS NULL OR $taken <= 0)"
+
+  /** 0 means no limit. */
+  private fun takenBetween(from: Long, to: Long): Where {
+    val end = if (to > 0) to else Long.MAX_VALUE
+    return Where(
+      "(($taken > 0 AND $taken >= ? AND $taken < ?) OR ($noDate AND $modified >= ? AND $modified < ?))",
+      listOf(from, end, (from + 999) / 1000, if (to > 0) (to + 999) / 1000 else end)
+    )
+  }
+
+  private fun takenOn(dates: List<Long>): Where {
+    val marks = dates.joinToString { "?" }
+    return Where("($taken IN ($marks) OR ($noDate AND $modified IN ($marks)))", dates + dates.map { it / 1000 })
+  }
+
+  private fun query(volume: String, extra: Where?): List<Row> {
+    val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+    val types = "$type IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
     val projection = arrayOf(
-      MediaStore.MediaColumns._ID, columns, MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
-      MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.DURATION
+      MediaStore.MediaColumns._ID, type, taken, modified, MediaStore.MediaColumns.RELATIVE_PATH,
+      MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.SIZE
     )
     val images = MediaStore.Images.Media.getContentUri(volume)
     val videos = MediaStore.Video.Media.getContentUri(volume)
     val rows = mutableListOf<Row>()
-    context.contentResolver.query(MediaStore.Files.getContentUri(volume), projection, where, args, null)?.use { cursor ->
+    val where = if (extra == null) types else "$types AND ${extra.sql}"
+    val values = extra?.values?.map { it.toString() }?.toTypedArray()
+    context.contentResolver.query(MediaStore.Files.getContentUri(volume), projection, where, values, null)?.use { cursor ->
       while (cursor.moveToNext()) {
-        val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
-        val taken = cursor.getLong(2)
+        // Android has no screenshot label, so the folder name is the only sign.
         val folder = cursor.getString(4).orEmpty()
+        if (folder.contains("screenshot", ignoreCase = true) || folder.contains("screen record", ignoreCase = true)) continue
+        val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+        val date = cursor.getLong(2)
         rows += Row(
           uri = ContentUris.withAppendedId(if (video) videos else images, cursor.getLong(0)),
           video = video,
-          takenAt = if (taken > 0) taken else cursor.getLong(3) * 1000,
-          // Android has no screenshot label, so the folder name is the only sign.
-          screenshot = folder.contains("screenshot", ignoreCase = true) || folder.contains("screen record", ignoreCase = true),
-          folder = folder,
+          takenAt = if (date > 0) date else cursor.getLong(3) * 1000,
           width = cursor.getInt(5),
           height = cursor.getInt(6),
-          seconds = cursor.getLong(7) / 1000.0
+          seconds = cursor.getLong(7) / 1000.0,
+          bytes = cursor.getLong(8)
         )
       }
     }
@@ -185,27 +212,27 @@ class PhotoIndexModule : Module() {
     val volumes = volumes()
     val sameLists = before.keys().asSequence().toSet() == volumes.toSet() &&
       volumes.all { before.getJSONObject(it).getString("version") == MediaStore.getVersion(context, it) }
-    if (!sameLists) return mapOf("rescan" to true)
+    if (!sameLists) return mapOf("rescan" to true, "idsChanged" to true)
 
-    val readLocation = hasLocationAccess()
-    val added = volumes.flatMap { volume ->
-      query(volume, "${MediaStore.MediaColumns.GENERATION_ADDED} > ?", arrayOf(before.getJSONObject(volume).getLong("generation").toString()))
-    }
-    val updated = volumes.sumOf { volume ->
-      val generation = before.getJSONObject(volume).getLong("generation").toString()
-      query(
-        volume,
-        "${MediaStore.MediaColumns.GENERATION_MODIFIED} > ? AND ${MediaStore.MediaColumns.GENERATION_ADDED} <= ?",
-        arrayOf(generation, generation)
-      ).size
+    val added = MediaStore.MediaColumns.GENERATION_ADDED
+    val changed = MediaStore.MediaColumns.GENERATION_MODIFIED
+    fun since(sql: String, times: Int) = volumes.flatMap { volume ->
+      val generation = before.getJSONObject(volume).getLong("generation")
+      query(volume, Where(sql, List(times) { generation }))
     }
     // Android does not report deletions, so compare with the list from last time.
-    val current = volumes.flatMap { query(it, null, null) }.mapTo(HashSet()) { it.uri.toString() }
+    val current = volumes.flatMap { query(it, null) }.mapTo(HashSet()) { it.uri.toString() }
     return mapOf(
       "rescan" to false, "token" to next,
-      "added" to added.sortedByDescending { it.takenAt }.map { toItem(it, readLocation) },
-      "updated" to updated, "deletedIds" to knownIds.filter { it !in current }
+      "added" to toItems(since("$added > ?", 1)),
+      "updated" to toItems(since("($changed > ? AND $added <= ?)", 2)),
+      "deletedIds" to knownIds.filter { it !in current }
     )
+  }
+
+  private fun toItems(rows: List<Row>): List<Map<String, Any?>> {
+    val readLocation = hasLocationAccess()
+    return rows.sortedByDescending { it.takenAt }.map { toItem(it, readLocation) }
   }
 
   private fun toItem(row: Row, readLocation: Boolean): Map<String, Any?> {
@@ -214,17 +241,56 @@ class PhotoIndexModule : Module() {
     return buildMap {
       put("id", row.uri.toString())
       put("video", row.video)
-      put("screenshot", row.screenshot)
-      put("folder", row.folder)
       put("unreadable", result?.isFailure == true)
       put("width", row.width)
       put("height", row.height)
       put("seconds", row.seconds)
+      put("bytes", row.bytes.toDouble())
       put("takenAt", row.takenAt.toDouble())
       if (place != null) {
         put("lat", place.first)
         put("lng", place.second)
       }
+    }
+  }
+
+  /** The picture as a file in the cache. The phone may clear the cache at any time. */
+  private fun picture(uri: Uri, size: Int): File {
+    // The date is part of the name, so an edited photo gets a new picture.
+    val changed = context.contentResolver.query(uri, arrayOf(modified), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0 }
+    val name = UUID.nameUUIDFromBytes("$uri $changed $size".toByteArray())
+    val file = File(context.cacheDir, "pictures/$name.jpg")
+    if (!file.exists()) write(open(uri, size), file)
+    return file
+  }
+
+  /** Opens a photo, or a frame of a video, with the long side near `size`. It never makes a picture larger. */
+  private fun open(uri: Uri, size: Int): Bitmap {
+    // The phone has small pictures ready, which is much faster than opening the original.
+    if (size <= LARGEST_THUMBNAIL) return context.contentResolver.loadThumbnail(uri, Size(size, size), null)
+    if (context.contentResolver.getType(uri)?.startsWith("video") == true) {
+      return retrieve(uri) { video ->
+        val frame = video.getFrameAtTime(0) ?: throw PhotoIndexException("The video has no picture")
+        val scale = size.toDouble() / maxOf(frame.width, frame.height)
+        if (scale >= 1) frame else Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt(), (frame.height * scale).toInt(), true)
+      }
+    }
+    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+      val scale = size.toDouble() / maxOf(info.size.width, info.size.height)
+      if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+  }
+
+  /** Writes to another name first, so nobody can open a file that is only half written. */
+  private fun write(image: Bitmap, file: File) {
+    file.parentFile?.mkdirs()
+    val unfinished = File(file.path + UUID.randomUUID())
+    try {
+      unfinished.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+      if (!unfinished.renameTo(file)) throw PhotoIndexException("The picture could not be saved")
+    } finally {
+      unfinished.delete()
     }
   }
 

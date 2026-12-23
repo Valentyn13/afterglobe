@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Fade } from '../components/Fade';
 import { EmptyState } from '../components/Messages';
+import { PhotoImage } from '../components/PhotoImage';
 import { Press } from '../components/Press';
 import { TabScreen } from '../components/Screen';
 import { Segments } from '../components/Segments';
@@ -34,7 +35,7 @@ export function MemoriesScreen() {
       {by === 'places' ? (
         places.map(({ id, place, when, kept, cover }) => (
           <Press key={id} onPress={() => navigate('Place', { id })} style={styles.place}>
-            <Image source={cover} resizeMode="cover" style={styles.cover} />
+            <PhotoImage photo={cover} style={styles.cover} />
             <Fade stops={[[0, 0], [1, 0.88]]} style={styles.shade} />
             <View style={styles.words}>
               <Txt kind="title">{place}</Txt>
