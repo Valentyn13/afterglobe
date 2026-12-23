@@ -1,0 +1,80 @@
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { TabBar } from '../components/TabBar';
+import { useSettings } from '../data/settings';
+import { GlobeScreen } from '../screens/GlobeScreen';
+import { MemoriesScreen } from '../screens/MemoriesScreen';
+import { NewScreen } from '../screens/NewScreen';
+import { OlderPhotosSheet, YearMenuSheet } from '../screens/GlobeSheets';
+import { OnboardingScreen } from '../screens/OnboardingScreen';
+import { PhotoAccessScreen, WelcomeScreen } from '../screens/WelcomeScreen';
+import { ChoosePhotosScreen, PlaceOnMapScreen, PlaceScreen, UnplacedScreen, ViewerScreen } from '../screens/PhotoScreens';
+import { AboutScreen, HelpScreen, HiddenAreasScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
+import { colors } from '../theme/theme';
+import type { ProfileParams, RootParams, TabParams } from './routes';
+
+const Root = createNativeStackNavigator<RootParams>();
+const Tabs = createBottomTabNavigator<TabParams>();
+const Profile = createNativeStackNavigator<ProfileParams>();
+
+// The same color everywhere, so nothing white shows between screens.
+const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.background, card: colors.background, text: colors.textPrimary, primary: colors.white } };
+const plain: NativeStackNavigationOptions = { headerShown: false, contentStyle: { backgroundColor: colors.background } };
+const sheet: NativeStackNavigationOptions = { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } };
+
+function ProfileStack() {
+  return (
+    <Profile.Navigator screenOptions={plain}>
+      <Profile.Screen name="Profile" component={ProfileScreen} />
+      <Profile.Screen name="Settings" component={SettingsScreen} />
+      <Profile.Screen name="HiddenAreas" component={HiddenAreasScreen} />
+      <Profile.Screen name="Help" component={HelpScreen} />
+      <Profile.Screen name="Privacy" component={PrivacyScreen} />
+      <Profile.Screen name="About" component={AboutScreen} />
+    </Profile.Navigator>
+  );
+}
+
+const renderTabBar = (props: React.ComponentProps<typeof TabBar>) => <TabBar {...props} />;
+
+function TabScreens() {
+  // Tabs that are not visible stay attached. The globe takes time to load, so it must not start again.
+  return (
+    <Tabs.Navigator detachInactiveScreens={false} backBehavior="initialRoute" tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
+      <Tabs.Screen name="Globe" component={GlobeScreen} />
+      <Tabs.Screen name="New" component={NewScreen} />
+      <Tabs.Screen name="Memories" component={MemoriesScreen} />
+      <Tabs.Screen name="ProfileTab" component={ProfileStack} />
+    </Tabs.Navigator>
+  );
+}
+
+export function Navigation() {
+  const { firstLaunchDone } = useSettings();
+  return (
+    <NavigationContainer theme={theme}>
+      <Root.Navigator screenOptions={plain}>
+        {!firstLaunchDone ? (
+          <Root.Group>
+            <Root.Screen name="Welcome" component={WelcomeScreen} />
+            <Root.Screen name="Onboarding" component={OnboardingScreen} />
+            <Root.Screen name="PhotoAccess" component={PhotoAccessScreen} />
+          </Root.Group>
+        ) : (
+          <Root.Group>
+            <Root.Screen name="Tabs" component={TabScreens} />
+            <Root.Screen name="Unplaced" component={UnplacedScreen} />
+            <Root.Screen name="ChoosePhotos" component={ChoosePhotosScreen} />
+            <Root.Screen name="PlaceOnMap" component={PlaceOnMapScreen} />
+            <Root.Screen name="Place" component={PlaceScreen} />
+            <Root.Screen name="Viewer" component={ViewerScreen} />
+            <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
+            <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />
+            {__DEV__ && <Root.Screen name="Parts" getComponent={() => require('../dev/PartsScreen').PartsScreen} />}
+          </Root.Group>
+        )}
+      </Root.Navigator>
+    </NavigationContainer>
+  );
+}

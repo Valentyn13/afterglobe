@@ -7,12 +7,12 @@ Mapbox.setAccessToken(MAPBOX_KEY);
 Mapbox.setTelemetryEnabled(false);
 
 const START = { centerCoordinate: [15, 50], zoomLevel: 1 };
-const SKY = { color: '#17325E', highColor: '#1B3F86', spaceColor: colors.background, horizonBlend: 0.03, starIntensity: 0.3 };
+const SKY = { color: colors.skyLow, highColor: colors.skyHigh, spaceColor: colors.background, horizonBlend: 0.03, starIntensity: 0.3 };
 
-/** Keep the Mapbox logo and the info button visible. Mapbox requires them. */
-export function Globe() {
+/** Mapbox requires its logo and the info button to be visible. `bottom` keeps them above the controls. */
+export function Globe({ bottom }: { bottom: number }) {
   return (
-    <MapView style={styles.map} styleURL="mapbox://styles/mapbox/dark-v11" projection="globe" scaleBarEnabled={false}>
+    <MapView style={styles.map} styleURL="mapbox://styles/mapbox/dark-v11" projection="globe" scaleBarEnabled={false} logoPosition={{ bottom, left: 16 }} attributionPosition={{ bottom, right: 16 }}>
       <Camera defaultSettings={START} />
       <Atmosphere style={SKY} />
     </MapView>

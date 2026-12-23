@@ -1,0 +1,22 @@
+import { useNavigation } from '@react-navigation/native';
+import { Earth, EarthPhoto } from '../components/Earth';
+import { PicturePage } from '../components/FirstLaunch';
+import { saveSettings } from '../data/settings';
+import { text } from '../text';
+
+export function WelcomeScreen() {
+  const { navigate } = useNavigation();
+  const picture = (
+    <Earth>
+      <EarthPhoto photo={require('../../assets/photos/lisbon-tram-yellow.jpg')} size={68} left={63} top={431} />
+      <EarthPhoto photo={require('../../assets/photos/rome-colosseum-dusk.jpg')} size={68} left={182} top={420} />
+      <EarthPhoto photo={require('../../assets/photos/lviv-tower.jpg')} size={68} left={248} top={328} />
+    </Earth>
+  );
+  return <PicturePage picture={picture} {...text.welcome} button={text.welcome.start} gap={36} onPress={() => navigate('Onboarding', { step: 1 })} />;
+}
+
+/** Explains why the app needs the photos. Task 5 adds the phone's own question after Continue. */
+export function PhotoAccessScreen() {
+  return <PicturePage picture={<Earth />} {...text.access} button={text.continue} gap={54} onPress={() => saveSettings({ firstLaunchDone: true })} />;
+}
