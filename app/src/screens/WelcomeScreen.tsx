@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Earth, EarthPhoto } from '../components/Earth';
 import { PicturePage } from '../components/FirstLaunch';
+import { askForPhotos } from '../data/photos';
 import { saveSettings } from '../data/settings';
 import { text } from '../text';
 
@@ -16,7 +17,9 @@ export function WelcomeScreen() {
   return <PicturePage picture={picture} {...text.welcome} button={text.welcome.start} gap={36} onPress={() => navigate('Onboarding', { step: 1 })} />;
 }
 
-/** Explains why the app needs the photos. Task 5 adds the phone's own question after Continue. */
+/** Explains why the app needs the photos, before the phone asks. */
 export function PhotoAccessScreen() {
-  return <PicturePage picture={<Earth />} {...text.access} button={text.continue} gap={54} onPress={() => saveSettings({ firstLaunchDone: true })} />;
+  // The globe opens after any answer. It also works without photos.
+  const ask = () => askForPhotos().catch(error => console.warn('Photo access failed', error)).then(() => saveSettings({ firstLaunchDone: true }));
+  return <PicturePage picture={<Earth />} {...text.access} button={text.continue} gap={54} onPress={ask} />;
 }

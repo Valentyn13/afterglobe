@@ -41,7 +41,7 @@ Update the status here as you go.
 |---|---|---|
 | 1 | [Project setup](01-project-setup.md) | Done on 23 December 2026. Tested on an Android 14 emulator and an iPhone 17 simulator (iOS 27.2), not on a real phone |
 | 2 | [Look, shared parts and navigation](02-design-and-navigation.md) | Done on 24 December 2026. Tested on an Android 16 emulator (small, normal and large size, and 130% text) and an iPhone 16 simulator (iOS 18.5), not on a real phone. Screens that later tasks build say "Not ready yet" |
-| 3 | [Photos and storage](03-photos-and-storage.md) | To do |
+| 3 | [Photos and storage](03-photos-and-storage.md) | Done on 24 December 2026. Tested with example photos on an Android 14 emulator and an iPhone 16 simulator (iOS 18.5), up to 3,000 photos, not on a real phone. Not tested: iCloud downloads. Adding a month and keeping work, but their screens come in tasks 5 and 6. Until then they are under Profile in development builds |
 | 4 | [Globe](04-globe.md) | To do |
 | 5 | [First launch](05-first-launch.md) | To do |
 | 6 | [New, Keep, Place view and viewer](06-keep-and-view.md) | To do |

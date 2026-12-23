@@ -1,34 +1,41 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
+/** One photo or video on the phone. Screenshots and screen recordings are never sent. */
 export type LibraryItem = {
   id: string;
   video: boolean;
-  screenshot: boolean;
   width: number;
   height: number;
   seconds: number;
   takenAt?: number;
   lat?: number;
   lng?: number;
-  /** Android only. */
-  folder?: string;
+  /** Android only. The size of the file. */
+  bytes?: number;
   /** Android only. True when the file could not be opened, so its place is unknown. */
   unreadable?: boolean;
 };
 
 export type ScanResult = {
+  /** Means "everything up to now is known". Taken before the scan starts reading. */
   token: string;
-  total: number;
-  queryMs: number;
-  firstBatchMs: number;
-  totalMs: number;
+  /** How many items were sent. The last ones can arrive after the scan reports that it is done. */
+  sent: number;
+  stopped: boolean;
 };
 
 export type Changes =
-  | { rescan: true }
-  | { rescan: false; token: string; added: LibraryItem[]; updated: number; deletedIds: string[] };
-
-export type CloudCheck = { checked: number; inCloud: number; inCloudWithLocation: number };
+  /** `idsChanged`: Android has rebuilt its list, so an old id can now belong to another photo. */
+  | { rescan: true; idsChanged: boolean }
+  | {
+      rescan: false;
+      token: string;
+      added: LibraryItem[];
+      /** Edited, or back from the trash. iOS also reports photos here that the user did not touch. */
+      updated: LibraryItem[];
+      /** On iOS this can contain photos that the app never knew. */
+      deletedIds: string[];
+    };
 
 export type VideoFacts = {
   width: number;
@@ -48,23 +55,34 @@ export type ReduceResult = {
   after: VideoFacts;
 };
 
-type Events = { onBatch: (event: { items: LibraryItem[]; total: number }) => void };
+type Events = {
+  /** `done` and `total` also count the screenshots that are left out. */
+  onBatch: (event: { scan: number; items: LibraryItem[]; done: number; total: number }) => void;
+  /** iOS only: a photo or video is being downloaded from iCloud. `progress` goes from 0 to 1. */
+  onDownload: (event: { id: string; progress: number }) => void;
+};
 
 declare class PhotoIndexModule extends NativeModule<Events> {
+  /** Where preview copies are. It can change when the app is updated, so save only file names. */
+  previewFolder: string;
+  /** False on Android when the user did not allow the app to read places. */
   hasLocationAccess(): boolean;
-  /**
-   * Sends items taken since the given time in batches through `onBatch`, newest first. Use 0 for the
-   * whole library. `threads` is used on Android only.
-   */
-  scan(batchSize: number, threads: number, since: number): Promise<ScanResult>;
+  /** Sends items taken from `from` until just before `to`, newest first, through `onBatch`. 0 means no limit. */
+  scan(scan: number, from: number, to: number): Promise<ScanResult>;
+  stopScan(scan: number): void;
   /** `knownIds` is used on Android only, where the system does not report deletions. */
   changesSince(token: string, knownIds: string[]): Promise<Changes>;
-  thumbnail(id: string): Promise<string | null>;
-  checkCloud(sampleSize: number): Promise<CloudCheck | null>;
-  findLargeVideo(): Promise<LibraryItem | null>;
+  /** Looks for photos the app already knows. On Android their id may have changed, so it returns everything with the same date. */
+  find(known: { id: string; takenAt: number | null }[]): Promise<LibraryItem[]>;
+  /** A JPEG file in the cache, with the long side near `size`. Small ones, up to 512, can be larger. Null when the photo cannot be opened. */
+  picture(id: string, size: number): Promise<string | null>;
+  /** An address that a video player can open. */
+  videoFile(id: string): Promise<string>;
+  /** Makes a preview copy of a kept photo or video and returns its file name. */
+  savePreview(id: string): Promise<string>;
+  deletePreview(name: string): Promise<void>;
+  /** For the upload phase. */
   reduceVideo(id: string): Promise<ReduceResult>;
-  saveState(json: string): Promise<void>;
-  loadState(): Promise<string | null>;
 }
 
 export default requireNativeModule<PhotoIndexModule>('PhotoIndex');

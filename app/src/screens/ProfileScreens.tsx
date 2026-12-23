@@ -1,11 +1,12 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Card, Group, LimitBar, Row, SwitchRow } from '../components/Group';
 import { EmptyState } from '../components/Messages';
 import { PushedScreen, TabScreen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { LIMITS, useLibrary } from '../data/library';
+import { changeAccess } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
 import type { ProfileParams } from '../navigation/routes';
 import { text } from '../text';
@@ -44,6 +45,7 @@ function DevelopmentRows() {
   return (
     <Group heading="Development">
       <SwitchRow title="Example photos" on={examplePhotos} onChange={on => saveSettings({ examplePhotos: on })} />
+      <Row title="Photos in the database" onPress={() => navigate('PhotoCheck')} />
       <Row title="All shared parts" onPress={() => navigate('Parts')} />
       <Row title="Show first launch again" onPress={() => saveSettings({ firstLaunchDone: false, answers: {} })} />
     </Group>
@@ -60,7 +62,7 @@ export function SettingsScreen({ navigation }: Props<'Settings'>) {
       <Group heading={words.globe}>
         <SwitchRow title={words.showPhonePhotos} on={showPhonePhotos} onChange={on => saveSettings({ showPhonePhotos: on })} />
         <Row title={text.hiddenAreas.title} value={hiddenCount(hiddenAreas)} onPress={() => navigation.navigate('HiddenAreas')} />
-        <Row title={words.access} onPress={() => Linking.openSettings()} />
+        <Row title={words.access} onPress={changeAccess} />
         <Row title={text.addOlder} onPress={() => root.navigate('OlderPhotos')} />
       </Group>
       <Group heading={words.about}>

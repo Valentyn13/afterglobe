@@ -19,6 +19,13 @@ export const text = {
   newItems: (n: number) => count(n, 'new item', 'new items'),
   keptIn: (kept: number, places: number) => (kept ? `${kept} kept in ${count(places, 'place', 'places')}` : 'Nothing kept yet'),
 
+  dates: {
+    today: 'today',
+    yesterday: 'yesterday',
+    unknown: 'an unknown day',
+    months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  },
+
   tabs: { Globe: 'Globe', New: 'New', Memories: 'Memories', ProfileTab: 'Profile' },
 
   tile: {
@@ -92,6 +99,7 @@ export const text = {
   new: {
     title: 'New',
     subtitle: (n: number) => `${count(n, 'photo or video', 'photos and videos')} since your last visit`,
+    from: (n: number, day: string) => `${n} from ${day}`,
     chooseIn: (place: string) => `Choose in ${place}`,
     empty: { title: 'Nothing new yet', body: 'Take a photo or video with your normal camera, then come back here.' },
     noLocation: (n: number) => `${count(n, 'photo has', 'photos have')} no location`,
@@ -136,6 +144,7 @@ export const text = {
     parts: [
       { title: 'Map', body: '© Mapbox, © OpenStreetMap' },
       { title: 'Earth picture', body: 'Land and sea: NASA Blue Marble. City lights: Solar System Scope, CC BY 4.0.' },
+      { title: 'Town names', body: 'GeoNames, geonames.org, CC BY 4.0.' },
       { title: 'Example photos', body: 'Sergei Gussev, Jay Mantri and rawpixel (CC0). @eugenivy_now, @spencerdavis, @davidkhlr and @aberdni on Unsplash.' },
       { title: 'Fonts and icons', body: 'Inter and Schibsted Grotesk, SIL Open Font License 1.1. Lucide icons, ISC License.' },
     ],

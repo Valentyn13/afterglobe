@@ -1,0 +1,369 @@
+import { Linking } from 'react-native';
+import { getPermissionsAsync, requestPermissionsAsync } from 'expo-media-library';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import PhotoIndex, { type LibraryItem } from '../../modules/photo-index';
+import { database, queue, write } from './database';
+import { DAY } from './dates';
+import { createStore } from './store';
+import { townAt } from './towns';
+
+/** The globe starts with the photos from this many days before photo access was given. */
+const FIRST_DAYS = 14;
+
+export type Access = 'all' | 'limited' | 'none';
+
+export const photoStatus = createStore<{
+  /** Null until the app has looked. */
+  access: Access | null;
+  /** While the app reads photos. */
+  reading: { done: number; total: number } | null;
+  /** Goes up each time the photos in the database change. */
+  version: number;
+}>({ access: null, reading: null, version: 0 });
+
+const changed = () => photoStatus.set({ version: photoStatus.get().version + 1 });
+
+// ---------------------------------------------------------------- Access
+
+const permission = async (ask: typeof getPermissionsAsync) => {
+  const answer = await ask(false, ['photo', 'video']);
+  const access: Access = answer.accessPrivileges === 'limited' ? 'limited' : answer.granted ? 'all' : 'none';
+  return { access, canAsk: answer.canAskAgain };
+};
+
+/** Asks only when access is missing. With selected photos, Android would open its picker again. */
+export async function askForPhotos() {
+  const { access } = await permission(getPermissionsAsync);
+  if (access === 'none') await permission(requestPermissionsAsync);
+}
+
+/** The phone's settings, or the question if the user was never asked. */
+export async function changeAccess() {
+  const { access, canAsk } = await permission(getPermissionsAsync);
+  if (access !== 'none' || !canAsk) return Linking.openSettings();
+  await permission(requestPermissionsAsync);
+  await checkPhotos();
+}
+
+// ---------------------------------------------------------------- Finding photos
+
+/** What the app knows about the phone's library. See the table in database.ts. */
+type Known = { start: number; marker: string | null; checked_at: number | null; access: Access | null; places: number | null };
+/** From `from` until just before `until`. 0 means no limit. */
+type Range = { from: number; until: number };
+type Period = Range & { id: number };
+
+/** One check or scan at a time, so they never mix. */
+const inTurn = queue();
+
+/** Finds what is new, changed or deleted on the phone. Run it each time the app opens. */
+export const checkPhotos = () =>
+  inTurn(async () => {
+    const { access } = await permission(getPermissionsAsync);
+    photoStatus.set({ access });
+    // Without access the screens hide phone photos, but nothing is deleted.
+    if (access === 'none') return;
+
+    const known = await write(async txn => {
+      await txn.runAsync('INSERT OR IGNORE INTO library (id, start) VALUES (1, ?)', Date.now() - FIRST_DAYS * DAY);
+      return (await txn.getFirstAsync<Known>('SELECT * FROM library'))!;
+    });
+    const places = PhotoIndex.hasLocationAccess();
+    // The phone does not report older photos that the user adds to the selected ones, so read everything again.
+    if (!known.marker || access === 'limited' || known.access !== access || known.places !== Number(places)) {
+      await readAgain(known, access, places, false);
+    } else {
+      await readChanges(known, places);
+    }
+    if (access === 'all') await readPeriods(places);
+  });
+
+async function readChanges(known: Known, places: boolean) {
+  const db = await database();
+  const rows = await db.getAllAsync<Row>(ROWS);
+  const changes = await PhotoIndex.changesSince(known.marker!, rows.flatMap(row => row.phone_id ?? []));
+  if (changes.rescan) return readAgain(known, 'all', places, changes.idsChanged);
+
+  const { added, updated } = changes;
+  const deleted = new Set(changes.deletedIds);
+  // A photo that left the trash, or was not finished during the last check, is only in "updated".
+  const onGlobe = inside([{ from: known.start, until: 0 }, ...(await donePeriods())]);
+  const newIds = new Set(added.map(item => item.id));
+  const others = [...updated.filter(item => !onGlobe(item)), ...(await search(rows.filter(row => row.kept && deleted.has(row.phone_id!))))];
+  const ids = new Set([...added, ...updated, ...others].map(item => item.id));
+
+  await write(async txn => {
+    await merge(txn, {
+      rows: (await txn.getAllAsync<Row>(ROWS)).filter(row => !row.phone_id || ids.has(row.phone_id) || deleted.has(row.phone_id)),
+      items: [...added, ...updated.filter(onGlobe)],
+      others,
+      places,
+      isNew: () => true,
+      // It can already be here from an older period that was read before this check. It is still new.
+      renew: newIds,
+    });
+    // Only now, together with the changes, so none of them can be missed.
+    await saveMarker(txn, changes.token, 'all', places);
+  });
+  changed();
+}
+
+/** The first scan, and later ones when the phone can't say what changed. It follows the same rules, and never reads the whole library. */
+async function readAgain(known: Known, access: Access, places: boolean, idsChanged: boolean) {
+  const first = !known.marker;
+  const ranges: Range[] = access === 'limited' ? [{ from: 0, until: 0 }] : [{ from: known.start, until: 0 }, ...(await donePeriods())];
+  const found = new Map<string, LibraryItem>();
+  let marker: string | undefined;
+  for (const range of ranges) {
+    const result = await scan(range, async items => {
+      items.forEach(item => found.set(item.id, item));
+      // The first dots appear before the scan ends.
+      if (first) await add(items, places, () => false);
+    });
+    marker ??= result.token;
+  }
+
+  const rows = await (await database()).getAllAsync<Row>(ROWS);
+  // A photo that came to the phone later can have an older date than all of these periods.
+  const others = access === 'limited' ? [] : await search(rows.filter(row => row.phone_id && (idsChanged || !found.has(row.phone_id))));
+  await write(async txn => {
+    await merge(txn, {
+      rows: await txn.getAllAsync<Row>(ROWS),
+      items: [...found.values()],
+      others,
+      places,
+      idsChanged,
+      isNew: item => !first && (access === 'limited' || (item.takenAt ?? 0) >= (known.checked_at ?? 0)),
+    });
+    // An iPhone gives limited access before the user has chosen the photos. The first scan is then still to come.
+    await saveMarker(txn, access === 'limited' && !found.size ? null : marker!, access, places);
+  });
+  changed();
+}
+
+const saveMarker = (txn: SQLiteDatabase, marker: string | null, access: Access, places: boolean) =>
+  txn.runAsync('UPDATE library SET marker = ?, checked_at = ?, access = ?, places = ?', marker, Date.now(), access, Number(places));
+
+// ---------------------------------------------------------------- Older periods
+
+let readingPeriod: { id: number; scan: number; stopped: boolean } | null = null;
+
+/** Reads older photos and puts them on the globe. A period that is already there is not read twice. */
+export const addPeriod = (from: number, until: number) =>
+  inTurn(async () => {
+    if (photoStatus.get().access !== 'all') return;
+    if (!withoutParts({ from, until }, await donePeriods()).length) return;
+    await write(txn => txn.runAsync('INSERT INTO periods ("from", until, done) VALUES (?, ?, 0)', from, until));
+    await readPeriods(PhotoIndex.hasLocationAccess());
+  });
+
+/** Stops reading, and takes back what was already added. */
+export function stopPeriod() {
+  if (!readingPeriod) return;
+  readingPeriod.stopped = true;
+  PhotoIndex.stopScan(readingPeriod.scan);
+}
+
+const donePeriods = async () => (await database()).getAllAsync<Range>('SELECT "from", until FROM periods WHERE done');
+
+/** Also continues a period when the app was closed while reading it. */
+async function readPeriods(places: boolean) {
+  const db = await database();
+  const known = await db.getFirstAsync<Known>('SELECT * FROM library');
+  // It is found again by the next check, but that check can also be one that reads everything again.
+  const isNew = ({ takenAt }: LibraryItem) => !!known?.checked_at && (takenAt ?? 0) >= known.checked_at;
+  for (const period of await db.getAllAsync<Period>('SELECT * FROM periods WHERE NOT done')) {
+    readingPeriod = { id: period.id, scan: 0, stopped: false };
+    for (const range of withoutParts(period, await donePeriods())) {
+      if (readingPeriod.stopped) break;
+      // The marker of this scan is not used. It would skip photos taken since the last check.
+      await scan(range, items => add(items, places, isNew, period.id), id => { readingPeriod!.scan = id; });
+    }
+    const { stopped } = readingPeriod;
+    readingPeriod = null;
+    await write(async txn => {
+      if (stopped) {
+        await txn.runAsync('DELETE FROM items WHERE period_id = ? AND NOT is_new AND id NOT IN (SELECT item_id FROM kept)', period.id);
+        await txn.runAsync('DELETE FROM periods WHERE id = ?', period.id);
+      } else {
+        await txn.runAsync('UPDATE periods SET done = 1 WHERE id = ?', period.id);
+      }
+    });
+    changed();
+  }
+}
+
+/** What is left of a range after the parts are taken out. */
+export function withoutParts(range: Range, parts: Range[]) {
+  let left = [range];
+  for (const part of parts) {
+    left = left.flatMap(({ from, until }) => [
+      { from, until: Math.min(until, part.from) },
+      { from: Math.max(from, part.until), until },
+    ]).filter(({ from, until }) => from < until);
+  }
+  return left;
+}
+
+const inside = (ranges: Range[]) => ({ takenAt }: LibraryItem) =>
+  takenAt != null && ranges.some(({ from, until }) => takenAt >= from && (!until || takenAt < until));
+
+// ---------------------------------------------------------------- Reading
+
+let lastScan = 0;
+
+/** Sends the items of one range in batches. It returns when all of them are saved. */
+async function scan({ from, until }: Range, onItems: (items: LibraryItem[]) => Promise<void>, onStart?: (id: number) => void) {
+  const id = ++lastScan;
+  onStart?.(id);
+  let received = 0;
+  let saving = Promise.resolve();
+  const listener = PhotoIndex.addListener('onBatch', batch => {
+    if (batch.scan !== id) return;
+    received += batch.items.length;
+    saving = saving.then(() => onItems(batch.items)).then(() => photoStatus.set({ reading: { done: batch.done, total: batch.total } }));
+    // It is thrown below. This only stops a warning when the scan itself also fails.
+    saving.catch(() => {});
+  });
+  try {
+    const result = await PhotoIndex.scan(id, from, until);
+    // The last batches can arrive just after the scan reports that it is done.
+    const deadline = Date.now() + 10_000;
+    while (received < result.sent && Date.now() < deadline) await new Promise<void>(resolve => setTimeout(resolve, 20));
+    if (received < result.sent) throw new Error(`Only ${received} of ${result.sent} photos arrived`);
+    await saving;
+    return result;
+  } finally {
+    listener.remove();
+    photoStatus.set({ reading: null });
+  }
+}
+
+const search = async (rows: Row[]) => (rows.length ? PhotoIndex.find(rows.map(row => ({ id: row.phone_id!, takenAt: row.taken_at }))) : []);
+
+/** Saves one batch of a scan. */
+async function add(items: LibraryItem[], places: boolean, isNew: Merge['isNew'], periodId?: number) {
+  const ids = JSON.stringify(items.map(item => item.id));
+  await write(async txn => {
+    const rows = await txn.getAllAsync<Row>(`${ROWS} WHERE phone_id IS NULL OR phone_id IN (SELECT value FROM json_each(?))`, ids);
+    await merge(txn, { rows, items, others: [], places, isNew, periodId });
+  });
+  changed();
+}
+
+// ---------------------------------------------------------------- Matching
+
+type Row = { id: number; phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number; bytes: number | null; kept: number };
+const ROWS = 'SELECT id, phone_id, video, taken_at, width, height, seconds, bytes, item_id IS NOT NULL AS kept FROM items LEFT JOIN kept ON item_id = id';
+
+type Merge = {
+  /** What the app knew. A photo in here that was not found again is gone from the phone. */
+  rows: Row[];
+  /** What was found. Everything the app did not know yet is added. */
+  items: LibraryItem[];
+  /** Also found, but only used to recognise what the app knew. */
+  others: LibraryItem[];
+  /** False when the phone hides the places. The app then keeps the places it knows. */
+  places: boolean;
+  /** An id can now belong to another photo. */
+  idsChanged?: boolean;
+  isNew: (item: LibraryItem) => boolean;
+  /** Ids that become new again. */
+  renew?: Set<string>;
+  periodId?: number;
+};
+
+async function merge(txn: SQLiteDatabase, { rows, items, others, places, idsChanged, isNew, renew, periodId }: Merge) {
+  const { pairs, lost, left } = match(rows, [...others, ...items], idsChanged);
+
+  const gone = JSON.stringify(lost.filter(row => row.phone_id).map(row => row.id));
+  await txn.runAsync('DELETE FROM items WHERE id IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT item_id FROM kept)', gone);
+  await txn.runAsync('UPDATE items SET phone_id = NULL WHERE id IN (SELECT value FROM json_each(?))', gone);
+
+  // Two photos can have swapped ids, so first free the old ones.
+  const moved = pairs.filter(([row, item]) => row.phone_id !== item.id).map(([row]) => row.id);
+  await txn.runAsync('UPDATE items SET phone_id = NULL WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(moved));
+
+  const value = (item: LibraryItem) => {
+    const town = item.lat != null && item.lng != null ? townAt(item.lat, item.lng) : null;
+    return { ...item, townId: town?.id, town: town?.name, placeKnown: places && !item.unreadable };
+  };
+  await txn.runAsync(
+    `UPDATE items SET
+      phone_id = v ->> 'id', taken_at = v ->> 'takenAt', width = v ->> 'width', height = v ->> 'height', seconds = v ->> 'seconds', bytes = v ->> 'bytes',
+      lat = iif(v ->> 'placeKnown', v ->> 'lat', lat), lng = iif(v ->> 'placeKnown', v ->> 'lng', lng),
+      town_id = iif(v ->> 'placeKnown', v ->> 'townId', town_id), town = iif(v ->> 'placeKnown', v ->> 'town', town),
+      unreadable = coalesce(v ->> 'unreadable', 0), is_new = is_new OR (v ->> 'isNew')
+    FROM (SELECT value AS v FROM json_each(?)) WHERE id = v ->> 'row'`,
+    JSON.stringify(pairs.map(([row, item]) => ({ ...value(item), row: row.id, isNew: row.phone_id === item.id && !row.kept && !!renew?.has(item.id) }))),
+  );
+
+  const toAdd = new Set(items);
+  await txn.runAsync(
+    `INSERT INTO items (phone_id, video, taken_at, width, height, seconds, bytes, lat, lng, town_id, town, unreadable, is_new, period_id)
+    SELECT v ->> 'id', v ->> 'video', v ->> 'takenAt', v ->> 'width', v ->> 'height', v ->> 'seconds', v ->> 'bytes', v ->> 'lat', v ->> 'lng',
+      v ->> 'townId', v ->> 'town', coalesce(v ->> 'unreadable', 0), v ->> 'isNew', ?
+    FROM (SELECT value AS v FROM json_each(?))`,
+    periodId ?? null,
+    JSON.stringify(left.filter(item => toAdd.has(item)).map(item => ({ ...value(item), isNew: isNew(item) }))),
+  );
+}
+
+/** The same photo looks the same, also when the phone gives it another id. */
+const look = (photo: { video: number | boolean; width: number; height: number; seconds: number; bytes?: number | null }, takenAt?: number | null) =>
+  [Number(photo.video), takenAt, photo.width, photo.height, photo.seconds, photo.bytes ?? ''].join();
+
+function match(rows: Row[], items: LibraryItem[], idsChanged = false) {
+  const left = new Map(items.map(item => [item.id, item]));
+  const pairs: [Row, LibraryItem][] = [];
+  const pair = (row: Row, item: LibraryItem) => {
+    pairs.push([row, item]);
+    left.delete(item.id);
+  };
+  const others = rows.filter(row => {
+    const item = left.get(row.phone_id ?? '');
+    if (!item || (idsChanged && (item.takenAt !== row.taken_at || item.video !== !!row.video))) return true;
+    pair(row, item);
+    return false;
+  });
+  const byLook = new Map<string, LibraryItem[]>();
+  for (const item of left.values()) {
+    const key = look(item, item.takenAt);
+    byLook.set(key, [...(byLook.get(key) ?? []), item]);
+  }
+  // Without a date, two photos look the same too easily.
+  const lost = others.sort((a, b) => b.kept - a.kept).filter(row => {
+    const item = row.taken_at != null && byLook.get(look(row, row.taken_at))?.shift();
+    if (item) pair(row, item);
+    return !item;
+  });
+  return { pairs, lost, left: [...left.values()] };
+}
+
+// ---------------------------------------------------------------- Keeping
+
+/** Keeps a photo or video, with a preview copy inside the app. Keeping it twice changes nothing. */
+export async function keep(id: number) {
+  const item = await (await database()).getFirstAsync<Row>(`${ROWS} WHERE id = ?`, id);
+  if (!item?.phone_id || item.kept) return;
+  const preview = await PhotoIndex.savePreview(item.phone_id);
+  const added = await write(async txn => {
+    const { changes } = await txn.runAsync('INSERT OR IGNORE INTO kept (item_id, kept_at, preview) SELECT id, ?, ? FROM items WHERE id = ?', Date.now(), preview, id);
+    await txn.runAsync('UPDATE items SET is_new = 0 WHERE id = ?', id);
+    return changes > 0;
+  });
+  if (!added) await PhotoIndex.deletePreview(preview);
+  changed();
+}
+
+/** Takes it off the globe. The photo on the phone is never touched. */
+export async function removeKept(id: number) {
+  const preview = await write(async txn => {
+    const kept = await txn.getFirstAsync<{ preview: string }>('SELECT preview FROM kept WHERE item_id = ?', id);
+    await txn.runAsync('DELETE FROM kept WHERE item_id = ?', id);
+    await txn.runAsync('DELETE FROM items WHERE id = ? AND phone_id IS NULL', id);
+    return kept?.preview;
+  });
+  if (preview) await PhotoIndex.deletePreview(preview);
+  changed();
+}

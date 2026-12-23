@@ -1,0 +1,111 @@
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+
+/**
+ * Each entry moves the database one version forward. Never change an entry that users already have:
+ * add a new one at the end.
+ */
+const VERSIONS = [
+  `
+  -- A photo or video. The app has its own id, because Android can change the id of a photo.
+  CREATE TABLE items (
+    id INTEGER PRIMARY KEY,
+    phone_id TEXT UNIQUE, -- Empty when a kept photo is gone from the phone.
+    video INTEGER NOT NULL,
+    taken_at REAL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    seconds REAL NOT NULL,
+    bytes INTEGER, -- Android only.
+    lat REAL,
+    lng REAL,
+    unreadable INTEGER NOT NULL,
+    town_id TEXT, -- See towns.ts.
+    town TEXT,
+    is_new INTEGER NOT NULL,
+    period_id INTEGER -- The older period that brought it, if any.
+  );
+  CREATE INDEX items_new ON items (is_new) WHERE is_new;
+
+  CREATE TABLE kept (
+    item_id INTEGER PRIMARY KEY REFERENCES items (id),
+    kept_at REAL NOT NULL,
+    preview TEXT NOT NULL, -- A file name in the preview folder.
+    -- The place that the user chose, when it is not the one in the photo.
+    lat REAL,
+    lng REAL,
+    town_id TEXT,
+    town TEXT
+  );
+
+  -- Older periods that the user added. "until" is not included. It is not done while the app still reads it.
+  CREATE TABLE periods (
+    id INTEGER PRIMARY KEY,
+    "from" REAL NOT NULL,
+    until REAL NOT NULL,
+    done INTEGER NOT NULL
+  );
+
+  CREATE TABLE hidden_areas (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    meters REAL NOT NULL
+  );
+
+  -- What the app knows about the phone's library. One row.
+  CREATE TABLE library (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    start REAL NOT NULL, -- The first day on the globe: 14 days before photo access was given.
+    marker TEXT, -- Everything up to this marker is in the database. Empty until the first scan ends.
+    checked_at REAL,
+    access TEXT, -- 'all' or 'limited', when the marker was saved.
+    places INTEGER -- Whether the app could read places then.
+  );
+  `,
+];
+
+let opening: Promise<SQLiteDatabase> | undefined;
+
+export function database() {
+  opening ??= open().catch(error => {
+    opening = undefined;
+    throw error;
+  });
+  return opening;
+}
+
+async function open() {
+  const db = await openDatabaseAsync('afterglobe.db');
+  await db.execAsync('PRAGMA journal_mode = WAL');
+  const { user_version: version } = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))!;
+  for (let next = version; next < VERSIONS.length; next++) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`${VERSIONS[next]}; PRAGMA user_version = ${next + 1};`);
+    });
+  }
+  return db;
+}
+
+/** Runs jobs one after another, in the order they were asked for. */
+export function queue() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(job: () => Promise<T>): Promise<T> => {
+    const run = last.then(job, job);
+    last = run.catch(() => {});
+    return run;
+  };
+}
+
+const inTurn = queue();
+
+/** Everything in `job` is saved together or not at all. Only one runs at a time. */
+export const write = <T>(job: (db: SQLiteDatabase) => Promise<T>) =>
+  inTurn(async () => {
+    const db = await database();
+    let result: T;
+    await db.withTransactionAsync(async () => {
+      result = await job(db);
+    });
+    return result!;
+  });
