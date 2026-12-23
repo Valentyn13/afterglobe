@@ -1,6 +1,8 @@
 import AVFoundation
 import ExpoModulesCore
+import ImageIO
 import Photos
+import PhotosUI
 import UIKit
 
 private struct PhotoIndexError: LocalizedError {
@@ -108,6 +110,20 @@ public class PhotoIndexModule: Module {
     AsyncFunction("deletePreview") { (name: String) async in
       try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
     }
+
+    AsyncFunction("mapPicture") { (file: String) async throws -> String in
+      guard let from = URL(string: file) else { throw PhotoIndexError(message: "Not a file: \(file)") }
+      let name = from.deletingPathExtension().lastPathComponent
+      let to = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map/\(name).png")
+      if !FileManager.default.fileExists(atPath: to.path) { try Self.drawMapPicture(from, to: to) }
+      return to.path
+    }
+
+    // Returns after the user has closed the list. Expo's own function returns when it opens.
+    AsyncFunction("chooseMorePhotos") { (promise: Promise) in
+      guard let screen = self.appContext?.utilities?.currentViewController() else { return promise.resolve(nil) }
+      PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: screen) { _ in promise.resolve(nil) }
+    }.runOnQueue(.main)
 
     AsyncFunction("reduceVideo") { (id: String) async throws -> [String: Any] in
       guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Video not found") }
@@ -222,6 +238,30 @@ public class PhotoIndexModule: Module {
         }
       }
     }
+  }
+
+  /// A square with round corners and an amber edge, 61 points wide, three pixels for each point. The Android version draws the same.
+  private static func drawMapPicture(_ file: URL, to: URL) throws {
+    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 400] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, small) else {
+      throw PhotoIndexError(message: "The picture could not be opened")
+    }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 3
+    let png = UIGraphicsImageRenderer(size: CGSize(width: 61, height: 61), format: format).pngData { context in
+      let edge = UIBezierPath(roundedRect: CGRect(x: 1.25, y: 1.25, width: 58.5, height: 58.5), cornerRadius: 13.25)
+      context.cgContext.saveGState()
+      edge.addClip()
+      let scale = 58.5 / Double(min(photo.width, photo.height))
+      let size = CGSize(width: Double(photo.width) * scale, height: Double(photo.height) * scale)
+      UIImage(cgImage: photo).draw(in: CGRect(x: (61 - size.width) / 2, y: (61 - size.height) / 2, width: size.width, height: size.height))
+      context.cgContext.restoreGState()
+      UIColor(red: 1, green: 181 / 255, blue: 71 / 255, alpha: 1).setStroke()
+      edge.lineWidth = 2.5
+      edge.stroke()
+    }
+    try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try png.write(to: to, options: .atomic)
   }
 
   private static func write(_ image: UIImage, to file: URL) throws {

@@ -34,7 +34,7 @@ export function MemoriesScreen() {
       </View>
       {by === 'places' ? (
         places.map(({ id, place, when, kept, cover }) => (
-          <Press key={id} onPress={() => navigate('Place', { id })} style={styles.place}>
+          <Press key={id} onPress={() => navigate('Place', { id, name: place })} style={styles.place}>
             <PhotoImage photo={cover} style={styles.cover} />
             <Fade stops={[[0, 0], [1, 0.88]]} style={styles.shade} />
             <View style={styles.words}>

@@ -42,7 +42,7 @@ Update the status here as you go.
 | 1 | [Project setup](01-project-setup.md) | Done on 23 December 2026. Tested on an Android 14 emulator and an iPhone 17 simulator (iOS 27.2), not on a real phone |
 | 2 | [Look, shared parts and navigation](02-design-and-navigation.md) | Done on 24 December 2026. Tested on an Android 16 emulator (small, normal and large size, and 130% text) and an iPhone 16 simulator (iOS 18.5), not on a real phone. Screens that later tasks build say "Not ready yet" |
 | 3 | [Photos and storage](03-photos-and-storage.md) | Done on 24 December 2026. Tested with example photos on an Android 14 emulator and an iPhone 16 simulator (iOS 18.5), up to 3,000 photos, not on a real phone. Not tested: iCloud downloads. Adding a month and keeping work, but their screens come in tasks 5 and 6. Until then they are under Profile in development builds |
-| 4 | [Globe](04-globe.md) | To do |
+| 4 | [Globe](04-globe.md) | Built on 24 December 2026, but not finished: the user has not tried it on their phone or chosen between the dark map and the night Earth. Tested with example photos on an Android 14 emulator (normal and small size) and an iPhone 17 simulator (iOS 27.2). The globe showed in 10 cold starts in a row on both. 20,000 test photos with 500 test memories moved at 60 frames a second on the emulator. Not tested: a real phone, a small iPhone, and an iPhone without internet |
 | 5 | [First launch](05-first-launch.md) | To do |
 | 6 | [New, Keep, Place view and viewer](06-keep-and-view.md) | To do |
 | 7 | [Unplaced and hidden areas](07-unplaced-and-hidden-areas.md) | To do |

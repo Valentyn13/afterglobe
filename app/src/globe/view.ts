@@ -1,0 +1,14 @@
+import type { Range } from '../data/photos';
+import { createStore } from '../data/store';
+
+/** How the user looks at the globe now. It starts fresh each time the app opens. */
+export const globeView = createStore<{
+  /** Shows only photos from this year. Null shows all. */
+  year: number | null;
+  /** The globe flies to the newest photo from this period, once it is there. */
+  goTo: Range | null;
+  /** What adding older photos has found. It stays until the user closes it. */
+  added: (Range & { found: number; placed: number; failed?: boolean }) | null;
+  /** The map did not load, although there is internet. */
+  failed: boolean;
+}>({ year: null, goTo: null, added: null, failed: false });

@@ -3,14 +3,16 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { TabBar } from '../components/TabBar';
 import { useSettings } from '../data/settings';
-import { GlobeScreen } from '../screens/GlobeScreen';
+import { GlobeLogScreen } from '../dev/GlobeLogScreen';
+import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
 import { MemoriesScreen } from '../screens/MemoriesScreen';
 import { NewScreen } from '../screens/NewScreen';
-import { OlderPhotosSheet, YearMenuSheet } from '../screens/GlobeSheets';
+import { OlderPhotosSheet } from '../screens/OlderPhotosSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { PhotoAccessScreen, WelcomeScreen } from '../screens/WelcomeScreen';
 import { ChoosePhotosScreen, PlaceOnMapScreen, PlaceScreen, UnplacedScreen, ViewerScreen } from '../screens/PhotoScreens';
 import { AboutScreen, HelpScreen, HiddenAreasScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
+import { YearMenuSheet } from '../screens/YearMenuSheet';
 import { colors } from '../theme/theme';
 import type { ProfileParams, RootParams, TabParams } from './routes';
 
@@ -71,6 +73,8 @@ export function Navigation() {
             <Root.Screen name="Viewer" component={ViewerScreen} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />
+            <Root.Screen name="GlobeRest" component={GlobeRestScreen} options={{ animation: 'none', gestureEnabled: false }} />
+            <Root.Screen name="GlobeLog" component={GlobeLogScreen} />
             {__DEV__ && <Root.Screen name="PhotoCheck" getComponent={() => require('../dev/PhotoCheckScreen').PhotoCheckScreen} />}
             {__DEV__ && <Root.Screen name="Parts" getComponent={() => require('../dev/PartsScreen').PartsScreen} />}
           </Root.Group>

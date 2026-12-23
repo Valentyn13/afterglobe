@@ -77,6 +77,8 @@ PODS:
   - ExpoModulesWorklets (58.2.4):
     - ExpoModulesCore
     - ExpoModulesJSI
+  - ExpoNetwork (58.0.6):
+    - ExpoModulesCore
   - ExpoSQLite (58.0.20):
     - ExpoModulesCore
   - fast_float (8.0.0):
@@ -2048,6 +2050,7 @@ DEPENDENCIES:
   - ExpoModulesCore (from `../node_modules/expo-modules-core`)
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
   - ExpoModulesWorklets (from `../node_modules/expo-modules-core`)
+  - ExpoNetwork (from `../node_modules/expo-network/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
@@ -2174,6 +2177,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-modules-jsi/apple"
   ExpoModulesWorklets:
     :path: "../node_modules/expo-modules-core"
+  ExpoNetwork:
+    :path: "../node_modules/expo-network/ios"
   ExpoSQLite:
     :path: "../node_modules/expo-sqlite/ios"
   fast_float:
@@ -2370,6 +2375,7 @@ SPEC CHECKSUMS:
   ExpoModulesCore: 19fc34b42cdd4bad7375511477b9a58392e5739e
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6
   ExpoModulesWorklets: b642e3cb4ceb059c0b86af5856445b25d0e289df
+  ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
   ExpoSQLite: def75ff86e272003fad1ccbd7e954c343d7b67bf
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: cda44267cd9e00fbd5ee24a235285661196430b9

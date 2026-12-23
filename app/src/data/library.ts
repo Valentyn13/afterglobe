@@ -2,7 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 import PhotoIndex from '../../modules/photo-index';
 import { database } from './database';
 import { dayOf, formatDay, formatMonths } from './dates';
-import { photoStatus } from './photos';
+import { onGlobe, photoStatus, type Range } from './photos';
 import { useSettings } from './settings';
 import { createStore } from './store';
 import { text } from '../text';
@@ -14,7 +14,8 @@ export const LIMITS = { photos: 500, videos: 50 };
 export type Picture = ImageSourcePropType | { phoneId: string };
 export type NewGroup = { id: string; place: string; when: string; count: number; photos: Picture[] };
 export type KeptPlace = { id: string; place: string; when: string; kept: number; cover: Picture };
-export type Dot = { lat: number; lng: number; kept: boolean };
+/** One photo or video on the globe. */
+export type Dot = { id: number; lat: number; lng: number; townId: string; town: string; takenAt: number | null; year: number | null; /** Only for kept memories. */ cover?: Picture };
 
 /** What the screens show. */
 export type Library = {
@@ -25,43 +26,51 @@ export type Library = {
   newGroups: NewGroup[];
   unplaced: number;
   hiddenAreas: number;
+  /** Phone photos first, then kept memories, each from new to old. */
   dots: Dot[];
+  /** The periods on the globe. */
+  periods: Range[];
+  /** Which version of photoStatus this shows. -1 before the database is read. */
+  version: number;
 };
 
-const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, places: [], newCount: 0, newGroups: [], unplaced: 0, hiddenAreas: 0, dots: [] };
+const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, places: [], newCount: 0, newGroups: [], unplaced: 0, hiddenAreas: 0, dots: [], periods: [], version: -1 };
 
 /** How many photos a group shows before "+11". */
 const GROUP_PHOTOS = 3;
 
-type KeptRow = { video: number; taken_at: number | null; lat: number; lng: number; town_id: string; town: string; preview: string };
-type PhoneRow = { phone_id: string; taken_at: number | null; lat: number; lng: number; town_id: string; town: string; is_new: number };
+const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
+
+type Placed = { id: number; taken_at: number | null; year: number | null; lat: number; lng: number; town_id: string; town: string };
+type KeptRow = Placed & { video: number; preview: string };
+type PhoneRow = Placed & { phone_id: string; is_new: number };
+type Area = { lat: number; lng: number; meters: number };
 
 async function read(): Promise<Library> {
+  const { access, version } = photoStatus.get();
   const db = await database();
-  const kept = await db.getAllAsync<KeptRow>(
-    `SELECT video, taken_at, preview, coalesce(kept.lat, items.lat) AS lat, coalesce(kept.lng, items.lng) AS lng,
+  const allKept = await db.getAllAsync<KeptRow>(
+    `SELECT items.id, video, taken_at, ${YEAR}, preview, coalesce(kept.lat, items.lat) AS lat, coalesce(kept.lng, items.lng) AS lng,
       coalesce(kept.town_id, items.town_id) AS town_id, coalesce(kept.town, items.town) AS town
     FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`,
   );
-  const areas = await db.getFirstAsync<{ count: number }>('SELECT count(*) AS count FROM hidden_areas');
+  const areas = await db.getAllAsync<Area>('SELECT lat, lng, meters FROM hidden_areas');
+  const shown = <Row extends Placed>(rows: Row[]) => (areas.length ? rows.filter(row => !areas.some(area => meters(area, row) <= area.meters)) : rows);
   // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
-  const allowed = photoStatus.get().access !== 'none';
+  const allowed = access !== 'none';
   const phone = 'FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept)';
-  const placed = allowed ? await db.getAllAsync<PhoneRow>(`SELECT phone_id, taken_at, lat, lng, town_id, town, is_new ${phone} AND lat IS NOT NULL ORDER BY taken_at DESC`) : [];
+  const placed = allowed ? shown(await db.getAllAsync<PhoneRow>(`SELECT id, phone_id, taken_at, ${YEAR}, lat, lng, town_id, town, is_new ${phone} AND lat IS NOT NULL ORDER BY taken_at DESC`)) : [];
   const unplaced = allowed ? await db.getFirstAsync<{ count: number }>(`SELECT count(*) AS count ${phone} AND lat IS NULL`) : null;
 
+  const kept = shown(allKept);
   const fresh = placed.filter(row => row.is_new);
-  const videos = kept.filter(row => row.video).length;
+  const videos = allKept.filter(row => row.video).length;
+  const folder = PhotoIndex.previewFolder.replace(/\/$/, '');
+  const cover = (row: KeptRow) => ({ uri: `${folder}/${row.preview}` });
   return {
-    keptPhotos: kept.length - videos,
+    keptPhotos: allKept.length - videos,
     keptVideos: videos,
-    places: group(kept, row => row.town_id).map(([id, rows]) => ({
-      id,
-      place: rows[0].town,
-      when: formatRange(rows),
-      kept: rows.length,
-      cover: { uri: `${PhotoIndex.previewFolder.replace(/\/$/, '')}/${rows[0].preview}` },
-    })),
+    places: group(kept, row => row.town_id).map(([id, rows]) => ({ id, place: rows[0].town, when: formatRange(rows), kept: rows.length, cover: cover(rows[0]) })),
     newCount: fresh.length,
     newGroups: group(fresh, row => `${row.town_id} ${row.taken_at == null ? '' : dayOf(row.taken_at)}`).map(([id, rows]) => ({
       id,
@@ -71,9 +80,22 @@ async function read(): Promise<Library> {
       photos: rows.slice(0, GROUP_PHOTOS).map(row => ({ phoneId: row.phone_id })),
     })),
     unplaced: unplaced?.count ?? 0,
-    hiddenAreas: areas?.count ?? 0,
-    dots: [...placed.map(({ lat, lng }) => ({ lat, lng, kept: false })), ...kept.map(({ lat, lng }) => ({ lat, lng, kept: true }))],
+    hiddenAreas: areas.length,
+    dots: [...placed.map(dot), ...kept.map(row => ({ ...dot(row), cover: cover(row) }))],
+    periods: await onGlobe(),
+    version,
   };
+}
+
+const dot = ({ id, lat, lng, town_id, town, taken_at, year }: Placed): Dot => ({ id, lat, lng, townId: town_id, town, takenAt: taken_at, year });
+
+/** Exact enough for an area of a few kilometers. */
+function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const RADIANS = Math.PI / 180;
+  const north = (b.lat - a.lat) * RADIANS;
+  // The shorter way around, also when the 180th meridian is between them.
+  const east = (((b.lng - a.lng + 540) % 360) - 180) * RADIANS * Math.cos(a.lat * RADIANS);
+  return 6_371_000 * Math.hypot(north, east);
 }
 
 function group<T>(rows: T[], by: (row: T) => string) {
@@ -115,8 +137,9 @@ export async function refreshLibrary() {
 }
 
 export function useLibrary(): Library {
-  const { examplePhotos } = useSettings();
+  const { examplePhotos, testDots, testMemories } = useSettings();
   const real = library.use();
   if (__DEV__ && examplePhotos) return require('../dev/example').EXAMPLE;
+  if (testDots || testMemories) return require('../dev/testDots').withTestDots(real, testDots, testMemories);
   return real;
 }

@@ -1,21 +1,29 @@
 import { useNavigation } from '@react-navigation/native';
-import { useState } from 'react';
+import { useNetworkState } from 'expo-network';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
+import { Fade } from '../components/Fade';
+import { Notice, ProgressNotice } from '../components/Messages';
 import { PhotoImage } from '../components/PhotoImage';
 import { Pill } from '../components/Pill';
 import { RoundButton } from '../components/RoundButton';
 import { TOP } from '../components/Screen';
+import { FloatingSheet } from '../components/Sheet';
 import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
-import { useLibrary } from '../data/library';
+import { useLibrary, type Library } from '../data/library';
+import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
+import { AddedNotice } from '../globe/AddedNotice';
 import { Globe } from '../globe/Globe';
+import { globeView } from '../globe/view';
 import { text } from '../text';
 import { colors, margin, radius, TOUCH } from '../theme/theme';
 
 const words = text.globe;
+const warn = (error: unknown) => console.warn(error);
 
 export function GlobeScreen() {
   const insets = useSafeAreaInsets();
@@ -23,48 +31,128 @@ export function GlobeScreen() {
   const { navigate } = useNavigation();
   const { showPhonePhotos } = useSettings();
   const library = useLibrary();
-  const [newest] = library.newGroups;
+  const { placing, reading } = photoStatus.use();
+  const { failed } = globeView.use();
+  const { isConnected, isInternetReachable } = useNetworkState();
+  const offline = isConnected === false || isInternetReachable === false;
   const [controls, setControls] = useState(TOUCH);
+  const leave = useCallback(() => navigate('GlobeRest'), [navigate]);
   return (
     <View style={styles.screen}>
-      <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} />
-      <View pointerEvents="box-none" style={[styles.header, { top: insets.top + TOP }]}>
-        <View pointerEvents="none" style={styles.names}>
-          <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
-          <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+      {/* Reading the database takes a moment, and only then it is known where the globe opens. */}
+      {library.version >= 0 && (
+        <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={place => navigate('Place', place)} onBlank={leave} />
+      )}
+      {/* The names on the map must not mix with the title. */}
+      <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
+      <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
+        <View pointerEvents="box-none" style={styles.header}>
+          <View pointerEvents="none" style={styles.names}>
+            <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
+            <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+          </View>
+          {library.unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced)} count={library.unplaced} onPress={() => navigate('Unplaced')} />}
         </View>
-        {library.unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced)} count={library.unplaced} onPress={() => navigate('Unplaced')} />}
+        {offline && <Notice icon="noInternet" {...text.noInternet} />}
+        {failed && <Notice kind="error" {...words.mapFailed} />}
+        {placing && reading && <ProgressNotice title={words.placing} {...reading} />}
+        <AddedNotice />
       </View>
       <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }]}>
-        <View pointerEvents="box-none" style={styles.pills}>
-          <Pill
-            icon={showPhonePhotos ? 'eye' : 'eyeOff'}
-            title={words.phonePhotos}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: showPhonePhotos }}
-            onPress={() => saveSettings({ showPhonePhotos: !showPhonePhotos })}
-          />
-          <Pill icon="calendar" title={words.allYears} onPress={() => navigate('YearMenu')} />
-          <Pill icon="plus" title={words.older} accessibilityLabel={text.addOlder} onPress={() => navigate('OlderPhotos')} />
-        </View>
-        {newest && (
-          <View style={styles.newCard}>
-            <PhotoImage photo={newest.photos[0]} style={styles.newPhoto} />
-            <View style={styles.newText}>
-              <Txt kind="headline">{words.newIn(newest.place)}</Txt>
-              <Txt kind="footnote" color="textSecondary">{newest.when}</Txt>
-            </View>
-            <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(newest.place)} onPress={() => navigate('ChoosePhotos', { group: newest.id })} />
-          </View>
-        )}
+        <Message library={library} otherwise={<Controls library={library} />} />
       </View>
     </View>
   );
 }
 
+/** What the user can do when there is little or nothing to see. */
+function Message({ library, otherwise }: { library: Library; otherwise: React.ReactElement }) {
+  const { navigate } = useNavigation();
+  const { access, placing, checked, version } = photoStatus.use();
+  const { examplePhotos, testDots, testMemories, selectedPhotosSeen } = useSettings();
+  const { dots, unplaced, periods } = library;
+  // The library follows photoStatus a moment later. Before that, it is too early to say that nothing was found.
+  if (examplePhotos || testDots || testMemories || !checked || placing || library.version !== version) return otherwise;
+
+  const limited = access === 'limited';
+  const more = limited ? { title: text.someAccess.button, onPress: () => { chooseMorePhotos().catch(warn); } } : { title: text.addOlder, onPress: () => navigate('OlderPhotos') };
+  if (access === 'none') {
+    return (
+      <FloatingSheet icon="imageOff" title={text.noAccess.title} body={text.noAccess.body}>
+        <Button title={text.noAccess.button} onPress={() => { changeAccess().catch(warn); }} />
+      </FloatingSheet>
+    );
+  }
+  if (!dots.length) {
+    // The first period is the last 2 weeks and everything after it.
+    return (
+      <FloatingSheet icon="unplaced" title={text.noPlaces.title} body={text.noPlaces.body(unplaced, periods.length < 2, limited)}>
+        <Button {...more} />
+        {unplaced > 0 && <Button kind="quiet" title={text.noPlaces.place(unplaced)} onPress={() => navigate('Unplaced')} />}
+      </FloatingSheet>
+    );
+  }
+  if (limited && !selectedPhotosSeen) {
+    return (
+      <FloatingSheet icon="images" title={text.someAccess.title(dots.length)} body={text.someAccess.body} onClose={() => saveSettings({ selectedPhotosSeen: true })}>
+        <Button {...more} />
+      </FloatingSheet>
+    );
+  }
+  return otherwise;
+}
+
+function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
+  const { navigate } = useNavigation();
+  const { showPhonePhotos } = useSettings();
+  const { year } = globeView.use();
+  const limited = photoStatus.use().access === 'limited';
+  return (
+    <>
+      <View pointerEvents="box-none" style={styles.pills}>
+        <Pill
+          icon={showPhonePhotos ? 'eye' : 'eyeOff'}
+          title={words.phonePhotos}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: showPhonePhotos }}
+          onPress={() => saveSettings({ showPhonePhotos: !showPhonePhotos })}
+        />
+        <Pill icon="calendar" title={year == null ? words.allYears : String(year)} accessibilityLabel={year == null ? words.allYears : words.onlyYear(year)} onPress={() => navigate('YearMenu')} />
+        {limited ? (
+          <Pill icon="plus" title={text.someAccess.short} accessibilityLabel={text.someAccess.button} onPress={() => { chooseMorePhotos().catch(warn); }} />
+        ) : (
+          <Pill icon="plus" title={words.older} accessibilityLabel={text.addOlder} onPress={() => navigate('OlderPhotos')} />
+        )}
+      </View>
+      {newest && (
+        <View style={styles.newCard}>
+          <PhotoImage photo={newest.photos[0]} style={styles.newPhoto} />
+          <View style={styles.newText}>
+            <Txt kind="headline">{words.newIn(newest.place)}</Txt>
+            <Txt kind="footnote" color="textSecondary">{newest.when}</Txt>
+          </View>
+          <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(newest.place)} onPress={() => navigate('ChoosePhotos', { group: newest.id })} />
+        </View>
+      )}
+    </>
+  );
+}
+
+/** Covers the globe for a moment. Coming back repairs a blank globe. See looksBlank. */
+export function GlobeRestScreen() {
+  const { goBack } = useNavigation();
+  useEffect(() => {
+    const timer = setTimeout(goBack, 400);
+    return () => clearTimeout(timer);
+  }, [goBack]);
+  return <View style={styles.screen} />;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { position: 'absolute', left: 20, right: margin.screen, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  shade: { top: 0 },
+  top: { position: 'absolute', left: margin.screen, right: margin.screen, gap: 12 },
+  header: { minHeight: TOUCH, paddingLeft: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   names: { flex: 1, marginTop: -2 },
   controls: { position: 'absolute', left: margin.screen, right: margin.screen, gap: 12 },
   // With large text the last button moves to a second line.

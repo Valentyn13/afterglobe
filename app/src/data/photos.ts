@@ -1,5 +1,5 @@
-import { Linking } from 'react-native';
-import { getPermissionsAsync, requestPermissionsAsync } from 'expo-media-library';
+import { Linking, Platform } from 'react-native';
+import { getPermissionsAsync, presentPermissionsPicker, requestPermissionsAsync } from 'expo-media-library';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import PhotoIndex, { type LibraryItem } from '../../modules/photo-index';
 import { database, queue, write } from './database';
@@ -17,9 +17,13 @@ export const photoStatus = createStore<{
   access: Access | null;
   /** While the app reads photos. */
   reading: { done: number; total: number } | null;
+  /** The first photos or an older period are on their way to the globe, so the user should see the progress. Later checks are silent. */
+  placing: boolean;
+  /** The first check since the app opened has ended. */
+  checked: boolean;
   /** Goes up each time the photos in the database change. */
   version: number;
-}>({ access: null, reading: null, version: 0 });
+}>({ access: null, reading: null, placing: false, checked: false, version: 0 });
 
 const changed = () => photoStatus.set({ version: photoStatus.get().version + 1 });
 
@@ -37,6 +41,12 @@ export async function askForPhotos() {
   if (access === 'none') await permission(requestPermissionsAsync);
 }
 
+/** With selected photos: the phone's own list, to select more. */
+export async function chooseMorePhotos() {
+  await (Platform.OS === 'ios' ? PhotoIndex.chooseMorePhotos() : presentPermissionsPicker(['photo', 'video']));
+  await checkPhotos();
+}
+
 /** The phone's settings, or the question if the user was never asked. */
 export async function changeAccess() {
   const { access, canAsk } = await permission(getPermissionsAsync);
@@ -50,7 +60,7 @@ export async function changeAccess() {
 /** What the app knows about the phone's library. See the table in database.ts. */
 type Known = { start: number; marker: string | null; checked_at: number | null; access: Access | null; places: number | null };
 /** From `from` until just before `until`. 0 means no limit. */
-type Range = { from: number; until: number };
+export type Range = { from: number; until: number };
 type Period = Range & { id: number };
 
 /** One check or scan at a time, so they never mix. */
@@ -59,24 +69,32 @@ const inTurn = queue();
 /** Finds what is new, changed or deleted on the phone. Run it each time the app opens. */
 export const checkPhotos = () =>
   inTurn(async () => {
-    const { access } = await permission(getPermissionsAsync);
-    photoStatus.set({ access });
-    // Without access the screens hide phone photos, but nothing is deleted.
-    if (access === 'none') return;
-
-    const known = await write(async txn => {
-      await txn.runAsync('INSERT OR IGNORE INTO library (id, start) VALUES (1, ?)', Date.now() - FIRST_DAYS * DAY);
-      return (await txn.getFirstAsync<Known>('SELECT * FROM library'))!;
-    });
-    const places = PhotoIndex.hasLocationAccess();
-    // The phone does not report older photos that the user adds to the selected ones, so read everything again.
-    if (!known.marker || access === 'limited' || known.access !== access || known.places !== Number(places)) {
-      await readAgain(known, access, places, false);
-    } else {
-      await readChanges(known, places);
+    try {
+      await check();
+    } finally {
+      photoStatus.set({ checked: true });
     }
-    if (access === 'all') await readPeriods(places);
   });
+
+async function check() {
+  const { access } = await permission(getPermissionsAsync);
+  photoStatus.set({ access });
+  // Without access the screens hide phone photos, but nothing is deleted.
+  if (access === 'none') return;
+
+  const known = await write(async txn => {
+    await txn.runAsync('INSERT OR IGNORE INTO library (id, start) VALUES (1, ?)', Date.now() - FIRST_DAYS * DAY);
+    return (await txn.getFirstAsync<Known>('SELECT * FROM library'))!;
+  });
+  const places = PhotoIndex.hasLocationAccess();
+  // The phone does not report older photos that the user adds to the selected ones, so read everything again.
+  if (!known.marker || access === 'limited' || known.access !== access || known.places !== Number(places)) {
+    await readAgain(known, access, places, false);
+  } else {
+    await readChanges(known, places);
+  }
+  if (access === 'all') await readPeriods(places);
+}
 
 async function readChanges(known: Known, places: boolean) {
   const db = await database();
@@ -87,15 +105,15 @@ async function readChanges(known: Known, places: boolean) {
   const { added, updated } = changes;
   const deleted = new Set(changes.deletedIds);
   // A photo that left the trash, or was not finished during the last check, is only in "updated".
-  const onGlobe = inside([{ from: known.start, until: 0 }, ...(await donePeriods())]);
+  const belongs = inside([{ from: known.start, until: 0 }, ...(await donePeriods())]);
   const newIds = new Set(added.map(item => item.id));
-  const others = [...updated.filter(item => !onGlobe(item)), ...(await search(rows.filter(row => row.kept && deleted.has(row.phone_id!))))];
+  const others = [...updated.filter(item => !belongs(item)), ...(await search(rows.filter(row => row.kept && deleted.has(row.phone_id!))))];
   const ids = new Set([...added, ...updated, ...others].map(item => item.id));
 
   await write(async txn => {
     await merge(txn, {
       rows: (await txn.getAllAsync<Row>(ROWS)).filter(row => !row.phone_id || ids.has(row.phone_id) || deleted.has(row.phone_id)),
-      items: [...added, ...updated.filter(onGlobe)],
+      items: [...added, ...updated.filter(belongs)],
       others,
       places,
       isNew: () => true,
@@ -114,13 +132,18 @@ async function readAgain(known: Known, access: Access, places: boolean, idsChang
   const ranges: Range[] = access === 'limited' ? [{ from: 0, until: 0 }] : [{ from: known.start, until: 0 }, ...(await donePeriods())];
   const found = new Map<string, LibraryItem>();
   let marker: string | undefined;
-  for (const range of ranges) {
-    const result = await scan(range, async items => {
-      items.forEach(item => found.set(item.id, item));
-      // The first dots appear before the scan ends.
-      if (first) await add(items, places, () => false);
-    });
-    marker ??= result.token;
+  photoStatus.set({ placing: first });
+  try {
+    for (const range of ranges) {
+      const result = await scan(range, async items => {
+        items.forEach(item => found.set(item.id, item));
+        // The first dots appear before the scan ends.
+        if (first) await add(items, places);
+      });
+      marker ??= result.token;
+    }
+  } finally {
+    photoStatus.set({ placing: false });
   }
 
   const rows = await (await database()).getAllAsync<Row>(ROWS);
@@ -148,13 +171,19 @@ const saveMarker = (txn: SQLiteDatabase, marker: string | null, access: Access, 
 
 let readingPeriod: { id: number; scan: number; stopped: boolean } | null = null;
 
-/** Reads older photos and puts them on the globe. A period that is already there is not read twice. */
+/**
+ * Reads older photos and puts them on the globe. What is already there is not read twice.
+ * Returns how many photos the period has, or null when nothing was read or the user stopped it.
+ */
 export const addPeriod = (from: number, until: number) =>
   inTurn(async () => {
-    if (photoStatus.get().access !== 'all') return;
-    if (!withoutParts({ from, until }, await donePeriods()).length) return;
-    await write(txn => txn.runAsync('INSERT INTO periods ("from", until, done) VALUES (?, ?, 0)', from, until));
+    if (photoStatus.get().access !== 'all') return null;
+    const db = await database();
+    if (!withoutParts({ from, until }, await onGlobe()).length) return null;
+    const { lastInsertRowId: id } = await write(txn => txn.runAsync('INSERT INTO periods ("from", until, done) VALUES (?, ?, 0)', from, until));
     await readPeriods(PhotoIndex.hasLocationAccess());
+    if (!(await db.getFirstAsync('SELECT id FROM periods WHERE id = ?', id))) return null;
+    return db.getFirstAsync<{ found: number; placed: number }>('SELECT count(*) AS found, count(lat) AS placed FROM items WHERE phone_id IS NOT NULL AND taken_at >= ? AND taken_at < ?', from, until);
   });
 
 /** Stops reading, and takes back what was already added. */
@@ -166,18 +195,26 @@ export function stopPeriod() {
 
 const donePeriods = async () => (await database()).getAllAsync<Range>('SELECT "from", until FROM periods WHERE done');
 
+/** Every period on the globe: the older ones, and everything since the first day. */
+export async function onGlobe(): Promise<Range[]> {
+  const known = await (await database()).getFirstAsync<{ start: number }>('SELECT start FROM library');
+  return [...(known ? [{ from: known.start, until: Infinity }] : []), ...(await donePeriods())];
+}
+
 /** Also continues a period when the app was closed while reading it. */
 async function readPeriods(places: boolean) {
   const db = await database();
-  const known = await db.getFirstAsync<Known>('SELECT * FROM library');
-  // It is found again by the next check, but that check can also be one that reads everything again.
-  const isNew = ({ takenAt }: LibraryItem) => !!known?.checked_at && (takenAt ?? 0) >= known.checked_at;
   for (const period of await db.getAllAsync<Period>('SELECT * FROM periods WHERE NOT done')) {
     readingPeriod = { id: period.id, scan: 0, stopped: false };
-    for (const range of withoutParts(period, await donePeriods())) {
-      if (readingPeriod.stopped) break;
-      // The marker of this scan is not used. It would skip photos taken since the last check.
-      await scan(range, items => add(items, places, isNew, period.id), id => { readingPeriod!.scan = id; });
+    photoStatus.set({ placing: true });
+    try {
+      for (const range of withoutParts(period, await onGlobe())) {
+        if (readingPeriod.stopped) break;
+        // The marker of this scan is not used. It would skip photos taken since the last check.
+        await scan(range, items => add(items, places, period.id), id => { readingPeriod!.scan = id; });
+      }
+    } finally {
+      photoStatus.set({ placing: false });
     }
     const { stopped } = readingPeriod;
     readingPeriod = null;
@@ -241,12 +278,12 @@ async function scan({ from, until }: Range, onItems: (items: LibraryItem[]) => P
 
 const search = async (rows: Row[]) => (rows.length ? PhotoIndex.find(rows.map(row => ({ id: row.phone_id!, takenAt: row.taken_at }))) : []);
 
-/** Saves one batch of a scan. */
-async function add(items: LibraryItem[], places: boolean, isNew: Merge['isNew'], periodId?: number) {
+/** Saves one batch of the first scan or an older period. */
+async function add(items: LibraryItem[], places: boolean, periodId?: number) {
   const ids = JSON.stringify(items.map(item => item.id));
   await write(async txn => {
     const rows = await txn.getAllAsync<Row>(`${ROWS} WHERE phone_id IS NULL OR phone_id IN (SELECT value FROM json_each(?))`, ids);
-    await merge(txn, { rows, items, others: [], places, isNew, periodId });
+    await merge(txn, { rows, items, others: [], places, isNew: () => false, periodId });
   });
   changed();
 }

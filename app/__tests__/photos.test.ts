@@ -118,7 +118,8 @@ describe('the marker', () => {
     const today = phone.add(Date.now());
     await app.addPeriod(JULY[0], NOW + DAY);
     expect(await marker()).toBe(before);
-    expect(await known()).toEqual([july, `${today} new`]);
+    // Today is on the globe without the period, so it waits for the next check.
+    expect(await known()).toEqual([july]);
     app = openApp();
     await app.checkPhotos();
     expect(await known()).toEqual([`${july} new`, `${today} new`]);
@@ -192,6 +193,35 @@ describe('older periods', () => {
     expect(await known()).toEqual([...july, august]);
   });
 
+  test('says what was found, and never reads the first 2 weeks again', async () => {
+    phone.add(daysAgo(2));
+    await app.checkPhotos();
+    phone.add(inJuly(3));
+    phone.add(inJuly(4), { lat: undefined, lng: undefined });
+    phone.asked = [];
+    const start = (await app.onGlobe())[0].from;
+    expect(await app.addPeriod(JULY[0], NOW + DAY)).toEqual({ found: 3, placed: 2 });
+    expect(phone.asked).toEqual([`scan ${JULY[0]} ${start}`]);
+    expect(await app.addPeriod(...JULY)).toBeNull();
+    expect(await app.addPeriod(daysAgo(3), NOW)).toBeNull();
+    expect(await app.addPeriod(Date.UTC(2019, 0), Date.UTC(2020, 0))).toEqual({ found: 0, placed: 0 });
+  });
+
+  test('the user sees the progress of the first scan and of older periods, but not of later checks', async () => {
+    const seen: boolean[] = [];
+    phone.duringScan = () => { seen.push(app.photoStatus.get().placing); };
+    phone.add(daysAgo(2));
+    await app.checkPhotos();
+    phone.add(inJuly(3));
+    await app.addPeriod(...JULY);
+    expect(seen).toEqual([true, true]);
+    seen.length = 0;
+    phone.rebuild();
+    await app.checkPhotos();
+    expect(seen).toEqual([false, false]);
+    expect(app.photoStatus.get()).toMatchObject({ placing: false, reading: null, checked: true });
+  });
+
   test('stopping takes back what was added, but not what was already there', async () => {
     const recent = phone.add(daysAgo(1));
     await app.checkPhotos();
@@ -199,7 +229,7 @@ describe('older periods', () => {
     phone.duringScan = batch => {
       if (batch === 1) app.stopPeriod();
     };
-    await app.addPeriod(...JULY);
+    expect(await app.addPeriod(...JULY)).toBeNull();
     expect(await known()).toEqual([recent]);
     phone.duringScan = () => {};
     await app.addPeriod(...JULY);

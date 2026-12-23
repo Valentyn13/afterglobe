@@ -24,6 +24,8 @@ export const text = {
     yesterday: 'yesterday',
     unknown: 'an unknown day',
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    /** The week starts on Monday. */
+    weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
   },
 
   tabs: { Globe: 'Globe', New: 'New', Memories: 'Memories', ProfileTab: 'Profile' },
@@ -88,12 +90,60 @@ export const text = {
     older: 'Older',
     unplaced: (n: number) => `Unplaced, ${count(n, 'photo has', 'photos have')} no location`,
     newIn: (place: string) => `New in ${place}`,
+    onlyYear: (year: number) => `Showing photos from ${year}`,
+    /** After the name of a town, for a group with memories from several towns: "Lviv and more". */
+    andMore: 'and more',
+    placing: 'Placing your photos',
+    of: (done: number, total: number) => `${done.toLocaleString('en')} of ${total.toLocaleString('en')}`,
+    mapFailed: { title: 'The map did not load', body: 'Your photos are fine. Close the app and open it again.' },
+  },
+
+  // Design 1b: "They stay on your phone unless you keep them."
+  noAccess: { title: 'Photo access is off', body: 'Turn it on in Settings to see your photos on the globe. They stay on your phone.', button: 'Open Settings' },
+  someAccess: {
+    title: (n: number) => `Showing ${count(n, 'photo', 'photos')}`,
+    body: 'You chose which photos Afterglobe can see. Add more to fill in your globe.',
+    button: 'Add more photos',
+    short: 'More',
+  },
+  noPlaces: {
+    title: 'No places yet',
+    /** `recent`: only the last 2 weeks are on the globe. `limited`: the user chose which photos the app can see. */
+    body: (n: number, recent: boolean, limited: boolean) => {
+      const more = limited ? 'Add more photos' : 'Add older photos';
+      if (!n) return recent && !limited ? `You took no photos in the last 2 weeks. ${more} to fill your globe.` : `There are no photos to show. ${more} to fill your globe.`;
+      const which = `Your ${recent && !limited ? `${n.toLocaleString('en')} recent` : n.toLocaleString('en')} ${n === 1 ? 'photo has' : 'photos have'} no location`;
+      return n === 1 ? `${which}, so we can’t put it on the globe. ${more}, or place this one yourself.` : `${which}, so we can’t put them on the globe. ${more}, or place these ${n.toLocaleString('en')} yourself.`;
+    },
+    place: (n: number) => `Place ${count(n, 'photo', 'photos')}`,
   },
 
   // Design 1e: "1 upload is waiting. It continues on Wi-Fi."
   noInternet: { title: 'No internet', body: 'Some parts of the map may be missing.' },
 
-  olderPhotos: { title: 'Add older photos', body: 'We’ll find them on your phone and put them on the globe. Nothing is uploaded.', by: { year: 'Year', month: 'Month', dates: 'Dates' } },
+  olderPhotos: { title: 'Add older photos', body: 'We’ll find them on your phone and put them on the globe. Nothing is uploaded.', by: { year: 'Year', month: 'Month', dates: 'Dates' },
+    choose: { year: 'Choose a year', month: 'Choose a month', dates: 'Choose the first and last day' },
+    add: (period: string) => `Add ${period}`,
+    already: 'Already added',
+    alreadyAdded: (period: string) => `${period}, already added`,
+    earlier: 'Earlier years',
+    previous: { year: 'Previous year', month: 'Previous month' },
+    next: { year: 'Next year', month: 'Next month' },
+    stop: 'Stop',
+    // Here the body says "Nothing is uploaded" too, because it is still true.
+    someAccess: 'You chose which photos Afterglobe can see. Add more to put them on the globe. Nothing is uploaded.',
+    result: {
+      done: (period: string) => `Added ${period}`,
+      found: (placed: number, unplaced: number) => `${count(placed, 'photo or video is', 'photos and videos are')} on your globe.${unplaced ? ` ${unplaced.toLocaleString('en')} more ${unplaced === 1 ? 'has' : 'have'} no location.` : ''}`,
+      nothing: (period: string) => `Nothing from ${period}`,
+      nothingBody: 'There are no photos or videos from then on this phone.',
+      noPlace: (period: string) => `No places in ${period}`,
+      noPlaceBody: (n: number) => `${count(n, 'photo or video has', 'photos and videos have')} no location. Find ${n === 1 ? 'it' : 'them'} in Unplaced.`,
+      failed: 'Could not add these photos',
+      failedBody: 'Please try again.',
+      ok: 'OK',
+    },
+  },
   yearMenu: { title: 'Show photos from', all: 'All years' },
 
   new: {
@@ -141,6 +191,7 @@ export const text = {
   },
   about: {
     title: 'About',
+    version: (version: string) => `Version ${version}`,
     parts: [
       { title: 'Map', body: '© Mapbox, © OpenStreetMap' },
       { title: 'Earth picture', body: 'Land and sea: NASA Blue Marble. City lights: Solar System Scope, CC BY 4.0.' },
