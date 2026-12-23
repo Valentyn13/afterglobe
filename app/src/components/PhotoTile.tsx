@@ -1,0 +1,79 @@
+import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import { colors, radius } from '../theme/theme';
+import { text } from '../text';
+import { Icon } from './Icon';
+import { Press } from './Press';
+import { Tick } from './Tick';
+import { Txt } from './Txt';
+
+export type TileProps = {
+  photo: ImageSourcePropType;
+  /** What the picture is, for screen readers. For example "Photo, 14 May 2025". */
+  label: string;
+  state?: 'normal' | 'selected' | 'kept';
+  /** The length of a video. */
+  seconds?: number;
+  /** The original is gone from the phone. */
+  previewOnly?: boolean;
+  /** How many more are behind this one, for example "+11". */
+  more?: number;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+};
+
+export const formatLength = (seconds: number) => {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+export function PhotoTile({ photo, label, state = 'normal', seconds, previewOnly, more, onPress, style }: TileProps) {
+  const says = [
+    label,
+    state === 'kept' && text.tile.kept,
+    seconds != null && text.tile.video(formatLength(seconds)),
+    previewOnly && text.tile.previewOnly,
+    more && text.tile.more(more),
+  ];
+  const Tile = onPress ? Press : View;
+  return (
+    <Tile
+      accessible
+      accessibilityRole={onPress ? 'button' : 'image'}
+      accessibilityLabel={says.filter(Boolean).join(', ')}
+      accessibilityState={{ selected: state === 'selected' }}
+      onPress={onPress}
+      style={[styles.tile, style]}>
+      <Image source={photo} resizeMode="cover" style={styles.fill} />
+      {state !== 'normal' && <View style={[styles.edge, state === 'kept' ? styles.kept : styles.selected]} />}
+      {seconds != null && (
+        <View style={[styles.chip, styles.length]}>
+          <Txt kind="small" maxFontSizeMultiplier={1.6}>{formatLength(seconds)}</Txt>
+        </View>
+      )}
+      {previewOnly && (
+        <View style={[styles.chip, styles.preview]}>
+          <Icon name="imageOff" size={14} />
+        </View>
+      )}
+      {state !== 'normal' && <Tick state={state} style={styles.tick} />}
+      {!!more && (
+        <View style={styles.more}>
+          <Txt kind="title" maxFontSizeMultiplier={1.6}>{`+${more}`}</Txt>
+        </View>
+      )}
+    </Tile>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: { aspectRatio: 1, borderRadius: radius.photo, overflow: 'hidden', backgroundColor: colors.surface },
+  fill: { position: 'absolute', width: '100%', height: '100%' },
+  edge: { ...StyleSheet.absoluteFill, borderWidth: 3, borderRadius: radius.photo },
+  selected: { borderColor: colors.white },
+  kept: { borderColor: colors.kept, backgroundColor: colors.keptTint },
+  tick: { position: 'absolute', right: 8, bottom: 8 },
+  chip: { position: 'absolute', left: 8, minHeight: 20, paddingHorizontal: 6, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glass },
+  length: { bottom: 10 },
+  preview: { top: 8, width: 26, height: 26 },
+  more: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.moreShade },
+});
