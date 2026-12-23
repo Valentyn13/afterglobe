@@ -85,6 +85,10 @@ android {
         versionCode 1
         versionName "1.0"
     }
+    // Fonts and their licenses, shared with the iPhone project.
+    sourceSets {
+        main.assets.srcDirs += ["../../assets/native"]
+    }
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
