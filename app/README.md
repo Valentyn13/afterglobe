@@ -1,0 +1,72 @@
+# Afterglobe app
+
+The iPhone and Android app. It is plain React Native 0.88 with a few Expo modules, and a Mapbox globe. What to build is in [../tasks](../tasks/README.md).
+
+Run every command below from this `app` folder.
+
+## Before the first build
+
+1. Install the packages:
+
+```bash
+npm install
+```
+
+2. Create the file `mapbox-key.ts` in this folder, with your **public** Mapbox key from [account.mapbox.com](https://account.mapbox.com/access-tokens/). It starts with `pk.`.
+
+```ts
+export const MAPBOX_KEY = 'pk.your-key';
+```
+
+Git ignores this file. Never commit it, and never use a secret key (`sk.`), because the key ends up inside the built app.
+
+3. For iPhone only:
+
+```bash
+cd ios && LANG=en_US.UTF-8 pod install
+```
+
+## Android phone
+
+1. On the phone, turn on **Developer options**, then **USB debugging**.
+2. Connect the phone with a cable and accept the question that appears on it.
+3. Run:
+
+```bash
+npm run phone:android
+```
+
+This installs the app on every connected phone and open emulator. The app works without the computer after that.
+
+## iPhone
+
+1. Run `npm run ios:open`. It opens the project in Xcode.
+2. In Xcode, open **Settings > Apple Accounts** and add your Apple ID. A free one is enough.
+3. Select the **Afterglobe** project, then the target with the same name, then **Signing & Capabilities**. Choose your team.
+4. Connect the iPhone and turn on **Settings > Privacy & Security > Developer Mode** on it.
+5. Choose the iPhone at the top of the Xcode window and press Run.
+6. If the iPhone says the developer is not trusted, allow it in **Settings > General > VPN & Device Management**.
+
+With a free Apple ID the app stops opening after 7 days. Press Run again to renew it.
+
+## Checks
+
+```bash
+npm test
+npm run types
+npm run lint
+```
+
+The app must not ask for the phone's own location. The map package adds that permission, and `android/app/src/main/AndroidManifest.xml` removes it. Check the built Android app after adding a package.
+
+## Folders
+
+| Path | What it is |
+|---|---|
+| `src/screens` | Screens |
+| `src/globe` | The Mapbox globe |
+| `src/theme` | Colors and text styles |
+| `src/text.ts` | Every text in the app |
+| `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
+
+The app icon is temporary.

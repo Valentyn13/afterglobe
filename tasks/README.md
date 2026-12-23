@@ -29,7 +29,7 @@ Everything is in the `Afterglobe` folder, one level above this one.
 | [photo-test/](../photo-test/) | A working test app: photo reading in Swift and Kotlin, and a Mapbox globe. **Reuse its code. Do not build the real app inside it.** |
 | [PHOTO-ACCESS-INVESTIGATION.md](../PHOTO-ACCESS-INVESTIGATION.md) | What iOS and Android allow, with test results |
 | [photos/](../photos/) | Example photos and globe pictures, with [credits](../photos/CREDITS.md) |
-| `app/` | Does not exist yet. Task 1 creates it. |
+| [app/](../app/) | The real app, created in task 1. Its [README](../app/README.md) says how to install it. |
 
 Open the session in the `Afterglobe` folder, so that the `mobile-taste` skill in `.claude/skills` is available. Use it when building screens. Where it disagrees with the designs, the designs win.
 
@@ -39,7 +39,7 @@ Update the status here as you go.
 
 | # | Task | Status |
 |---|---|---|
-| 1 | [Project setup](01-project-setup.md) | To do |
+| 1 | [Project setup](01-project-setup.md) | Done on 23 December 2026. Tested on an Android 14 emulator and an iPhone 17 simulator (iOS 27.2), not on a real phone |
 | 2 | [Look, shared parts and navigation](02-design-and-navigation.md) | To do |
 | 3 | [Photos and storage](03-photos-and-storage.md) | To do |
 | 4 | [Globe](04-globe.md) | To do |
