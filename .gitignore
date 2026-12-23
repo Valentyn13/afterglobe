@@ -1,0 +1,24 @@
+# Mapbox key. Never commit it: this repository is public.
+mapbox-key.ts
+
+# Packages and build files
+node_modules/
+Pods/
+build/
+.gradle/
+.cxx/
+.kotlin/
+DerivedData/
+local.properties
+.xcode.env.local
+xcuserdata/
+
+# Built apps contain the key
+*.apk
+*.aab
+*.ipa
+*.jsbundle
+
+# Personal and system files
+.DS_Store
+.claude/settings.local.json

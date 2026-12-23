@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["PhotoIndexModule"] },
+  "android": { "modules": ["expo.modules.photoindex.PhotoIndexModule"] }
+}
