@@ -37,6 +37,11 @@ export class TestPhone {
   edit = (id: string, facts: Partial<LibraryItem>) => this.change(id, facts);
   trash = (id: string) => this.change(id, { trashed: true });
   restore = (id: string) => this.change(id, { trashed: false });
+  clear() {
+    this.photos = [];
+    this.selected.clear();
+    this.asked = [];
+  }
   delete(id: string) {
     this.photos = this.photos.filter(photo => photo.id !== id);
   }
@@ -102,6 +107,10 @@ export class TestPhone {
       return this.visible().filter(({ takenAt }) => dates.has(takenAt ?? null)).map(this.item);
     },
     picture: async (id: string) => `file:///cache/${id}`,
+    mapPicture: async (file: string) => `/cache/map/${file.split('/').pop()}`,
+    chooseMorePhotos: async () => {
+      this.asked.push('choose');
+    },
     savePreview: async (id: string) => {
       const name = `${id.replace('/', '-')}-${this.previews.size}.jpg`;
       this.previews.add(name);

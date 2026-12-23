@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -34,6 +35,29 @@ export function Notice({ kind = 'info', icon = 'alert', title, body, action }: N
   );
 }
 
+type ProgressProps = { title: string; done: number; total: number };
+
+/** "Placing your photos, 31 of 48" with a bar. */
+export function Progress({ title, done, total }: ProgressProps) {
+  const value = text.globe.of(done, total);
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={`${title}, ${value}`} style={styles.progress}>
+      <View style={styles.progressText}>
+        <Txt kind="footnoteStrong">{title}</Txt>
+        <Txt kind="footnote" color="textSecondary">{value}</Txt>
+      </View>
+      <View style={styles.track}>
+        <View style={[styles.done, { width: `${total ? Math.min(100, (done / total) * 100) : 0}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+/** The same, over the globe. */
+export function ProgressNotice(props: ProgressProps) {
+  return <View style={styles.notice}><Progress {...props} /></View>;
+}
+
 const styles = StyleSheet.create({
   empty: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, gap: 8 },
   centered: { textAlign: 'center' },
@@ -52,4 +76,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   noticeText: { flex: 1 },
+  progress: { flex: 1, paddingRight: 6, gap: 10 },
+  progressText: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.track },
+  done: { height: 4, borderRadius: 2, backgroundColor: colors.white },
 });

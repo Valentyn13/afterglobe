@@ -25,3 +25,24 @@ export function formatMonths(from: number, to: number) {
   if (first.getFullYear() !== last.getFullYear()) return `${months[first.getMonth()]} ${first.getFullYear()} to ${end}`;
   return first.getMonth() === last.getMonth() ? end : `${months[first.getMonth()]} to ${end}`;
 }
+
+/** Midnight at the start of a day. A month or day that does not exist goes on into the next one. */
+export const dateOf = (year: number, month = 0, day = 1) => {
+  const date = new Date(2000, month, day);
+  // new Date(99, 0) would mean 1999.
+  date.setFullYear(year, month, day);
+  return date.getTime();
+};
+
+/** "2025", "July 2025", "10 May", "10 to 18 May", "28 April to 3 May" or "28 December 2024 to 3 January 2025". `until` is not included. */
+export function formatPeriod(from: number, until: number) {
+  const first = new Date(from);
+  const last = new Date(until - 1);
+  const [year, month] = [first.getFullYear(), first.getMonth()];
+  if (from === dateOf(year) && until === dateOf(year + 1)) return String(year);
+  if (from === dateOf(year, month) && until === dateOf(year, month + 1)) return `${months[month]} ${year}`;
+  const sameYear = year === last.getFullYear();
+  const day = (date: Date) => `${date.getDate()} ${months[date.getMonth()]}${sameYear ? '' : ` ${date.getFullYear()}`}`;
+  if (sameYear && month === last.getMonth()) return first.getDate() === last.getDate() ? day(first) : `${first.getDate()} to ${day(last)}`;
+  return `${day(first)} to ${day(last)}`;
+}

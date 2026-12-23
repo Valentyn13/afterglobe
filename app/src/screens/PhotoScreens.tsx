@@ -42,10 +42,9 @@ export function ChoosePhotosScreen() {
 
 /** Task 6. Everything from one place. */
 export function PlaceScreen({ navigation, route }: Props<'Place'>) {
-  const place = useLibrary().places.find(({ id }) => id === route.params.id);
   const open = { title: text.photo, onPress: () => navigation.navigate('Viewer', { id: 'example' }) };
   return (
-    <PushedScreen title={place?.place ?? ''} onBack={navigation.goBack}>
+    <PushedScreen title={route.params.name} onBack={navigation.goBack}>
       <EmptyState icon="images" {...text.later} action={open} />
     </PushedScreen>
   );

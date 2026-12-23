@@ -24,6 +24,8 @@ export const colors = {
   selectedTab: 'rgba(255, 255, 255, 0.14)',
   phoneDot: 'rgba(51, 64, 90, 0.82)',
   phoneDotEdge: 'rgba(255, 255, 255, 0.55)',
+  /** Behind the names of towns on the globe. */
+  nameShade: 'rgba(5, 8, 15, 0.8)',
   selectedSegment: '#5C6373',
   switchOn: '#30D158',
   switchOff: '#525761',

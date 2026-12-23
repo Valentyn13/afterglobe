@@ -72,14 +72,14 @@ The app must not ask for the phone's own location. The map package adds that per
 | `src/screens` | Screens |
 | `src/components` | Parts that screens share: buttons, sheets, tab bar, photo tiles |
 | `src/navigation` | Which screens exist and how they open |
-| `src/globe` | The Mapbox globe |
+| `src/globe` | The Mapbox globe: groups, pictures, movement, and adding older photos |
 | `src/data` | Saved settings, the database, finding photos on the phone, town names, and what the screens show |
 | `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
-| `src/dev` | Example photos, a page with the counts in the database, and the page with all shared parts. Only in development builds, under Profile |
-| `assets` | Fonts and example photos |
+| `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in About 7 times: 20,000 test photos, 500 test memories, and a log of how the globe started |
+| `assets` | Fonts, example photos, and the amber background of the counts on the globe |
 | `scripts` | Makes the list of towns from GeoNames |
-| `testing` | A pretend phone and database for the tests |
+| `testing` | A pretend phone, map and database for the tests |
 | `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
 
 The app icon is temporary.

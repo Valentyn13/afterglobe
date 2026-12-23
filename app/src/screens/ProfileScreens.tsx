@@ -1,5 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Card, Group, LimitBar, Row, SwitchRow } from '../components/Group';
 import { EmptyState } from '../components/Messages';
@@ -10,13 +11,18 @@ import { changeAccess } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
 import type { ProfileParams } from '../navigation/routes';
 import { text } from '../text';
+import { version } from '../../package.json';
 
 type Props<Name extends keyof ProfileParams> = NativeStackScreenProps<ProfileParams, Name>;
+
+/** Tapping the version this often in About shows the test options, also in the real app. */
+const SECRET_TAPS = 7;
 
 const hiddenCount = (count: number) => (count ? String(count) : undefined);
 
 export function ProfileScreen({ navigation }: Props<'Profile'>) {
   const { keptPhotos, keptVideos, hiddenAreas } = useLibrary();
+  const { testOptions } = useSettings();
   const words = text.profile;
   return (
     <TabScreen title={words.title}>
@@ -33,9 +39,24 @@ export function ProfileScreen({ navigation }: Props<'Profile'>) {
         <Group>
           <Row title={words.help} onPress={() => navigation.navigate('Help')} />
         </Group>
+        {(__DEV__ || testOptions) && <TestRows />}
         {__DEV__ && <DevelopmentRows />}
       </View>
     </TabScreen>
+  );
+}
+
+/** Made-up photos, to see how the globe feels when it is full. */
+function TestRows() {
+  const { navigate } = useNavigation();
+  const { testDots, testMemories } = useSettings();
+  return (
+    <Group heading="Test options" note="The test photos are made up. While they are on, the globe hides your own photos. Nothing changes on your phone.">
+      <SwitchRow title="20,000 test photos" on={testDots} onChange={on => saveSettings({ testDots: on })} />
+      <SwitchRow title="500 test memories" on={testMemories} onChange={on => saveSettings({ testMemories: on })} />
+      <Row title="Globe log" onPress={() => navigate('GlobeLog')} />
+      <Row title="Hide test options" onPress={() => saveSettings({ testOptions: false, testDots: false, testMemories: false })} />
+    </Group>
   );
 }
 
@@ -95,11 +116,21 @@ export function PrivacyScreen({ navigation }: Props<'Privacy'>) {
 }
 
 export function AboutScreen({ navigation }: Props<'About'>) {
-  return <Reading title={text.about.title} parts={text.about.parts} onBack={navigation.goBack} />;
+  const taps = useRef(0);
+  const count = () => {
+    taps.current += 1;
+    if (taps.current === SECRET_TAPS) saveSettings({ testOptions: true });
+  };
+  const { testOptions } = useSettings();
+  return (
+    <Reading title={text.about.title} parts={text.about.parts} onBack={navigation.goBack}>
+      <Txt accessibilityRole="text" kind="footnote" color="textSecondary" suppressHighlighting onPress={count}>{`${text.about.version(version)}${testOptions ? ', test options are in Profile' : ''}`}</Txt>
+    </Reading>
+  );
 }
 
 /** Short headings, each with a text. */
-function Reading({ title, parts, onBack }: { title: string; parts: { title: string; body: string }[]; onBack: () => void }) {
+function Reading({ title, parts, onBack, children }: { title: string; parts: { title: string; body: string }[]; onBack: () => void; children?: ReactNode }) {
   return (
     <PushedScreen overTabBar title={title} onBack={onBack}>
       {parts.map(part => (
@@ -108,6 +139,7 @@ function Reading({ title, parts, onBack }: { title: string; parts: { title: stri
           <Txt color="textSecondary">{part.body}</Txt>
         </View>
       ))}
+      {children}
     </PushedScreen>
   );
 }

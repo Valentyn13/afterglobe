@@ -1,44 +1,265 @@
-import { useMemo } from 'react';
-import { StyleSheet } from 'react-native';
-import Mapbox, { Atmosphere, Camera, CircleLayer, MapView, ShapeSource } from '@rnmapbox/maps';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
 import type { Dot } from '../data/library';
+import { log } from '../dev/log';
+import { text } from '../text';
 import { colors } from '../theme/theme';
+import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, GROUP_RADIUS, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from './groups';
+import { useCovers } from './useCovers';
+import { globeView } from './view';
 
 Mapbox.setAccessToken(MAPBOX_KEY);
 Mapbox.setTelemetryEnabled(false);
 
-const START = { centerCoordinate: [15, 50], zoomLevel: 1 };
-const SKY = { color: colors.skyLow, highColor: colors.skyHigh, spaceColor: colors.background, horizonBlend: 0.03, starIntensity: 0.3 };
+type Place = { center: [lng: number, lat: number]; zoom: number };
+const WHOLE_GLOBE: Place = { center: [15, 50], zoom: 1 };
+/** Close enough to see the countries around a photo. */
+const near = ({ lng, lat }: Dot): Place => ({ center: [lng, lat], zoom: 2 });
 
-/** A simple dot for each photo. Task 4 adds groups with numbers and pictures. */
-const DOT = {
-  circleRadius: 4,
-  circleColor: ['case', ['get', 'kept'], colors.kept, colors.phoneDot] as ['case', ['get', string], string, string],
-  circleStrokeWidth: 1,
-  circleStrokeColor: colors.phoneDotEdge,
+/** The controls cover the lower part of the map, so the middle is a little higher. */
+const PADDING = { paddingTop: 60, paddingBottom: 200, paddingLeft: 0, paddingRight: 0 };
+
+const FLIGHT = 1400;
+/** The blank globe appears up to two seconds after a normal start, so look after that. */
+const LOOK_AFTER = 3000;
+
+type Props = {
+  dots: Dot[];
+  phonePhotos: boolean;
+  offline: boolean;
+  /** Mapbox requires its logo and the info button to be visible. This keeps them above the controls. */
+  bottom: number;
+  onOpen: (place: { id: string; name: string; items: number[] }) => void;
+  /** The globe did not appear. Leaving the screen and coming back helps. */
+  onBlank: () => void;
 };
 
-/** Mapbox requires its logo and the info button to be visible. `bottom` keeps them above the controls. */
-export function Globe({ bottom, dots, phonePhotos }: { bottom: number; dots: Dot[]; phonePhotos: boolean }) {
-  const shape = useMemo(
-    () => ({
-      type: 'FeatureCollection' as const,
-      features: dots
-        .filter(({ kept }) => kept || phonePhotos)
-        .map(({ lat, lng, kept }) => ({ type: 'Feature' as const, properties: { kept }, geometry: { type: 'Point' as const, coordinates: [lng, lat] } })),
-    }),
-    [dots, phonePhotos],
-  );
+export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: Props) {
+  const { year, goTo } = globeView.use();
+  const map = useRef<MapView>(null);
+  const camera = useRef<Camera>(null);
+  const source = useRef<ShapeSource>(null);
+  const touched = useRef(false);
+
+  const shown = useMemo(() => dots.filter(dot => (phonePhotos || dot.cover) && (year == null || dot.year === year)), [dots, phonePhotos, year]);
+  const { shape, towns, covers } = useMemo(() => toShape(shown), [shown]);
+  const { batches, load } = useCovers(covers);
+
+  // Where the globe opens, or was last sent.
+  const [target, setTarget] = useState(() => {
+    const first = newest(dots);
+    return { ...(first ? near(first) : WHOLE_GLOBE), first: !!first };
+  });
+  const start = useRef(target).current;
+  const fly = useCallback(async (place: Place) => {
+    const reduced = await AccessibilityInfo.isReduceMotionEnabled();
+    camera.current?.setCamera({ centerCoordinate: place.center, zoomLevel: place.zoom, padding: PADDING, animationMode: reduced ? 'moveTo' : 'flyTo', animationDuration: reduced ? 0 : FLIGHT });
+  }, []);
+
+  useEffect(() => {
+    const wanted = goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until));
+    // The first photos can also arrive while the whole globe is on the screen.
+    const first = !target.first && !touched.current ? newest(dots) : null;
+    const next = wanted ?? first;
+    if (!next) return;
+    if (wanted) globeView.set({ goTo: null });
+    setTarget({ ...near(next), first: true });
+    fly(near(next));
+  }, [dots, goTo, target.first, fly]);
+
+  const { ready, plain, noFont, events } = useMapStart(offline);
+
+  // A check for an open bug in Mapbox. See looksBlank.
+  const [checks, setChecks] = useState(0);
+  useEffect(() => {
+    if (!ready || checks > 1) return;
+    const timer = setTimeout(async () => {
+      const center = await map.current?.getCenter().catch(() => null);
+      if (!center || touched.current) return;
+      const blank = looksBlank(center, target.center);
+      log(blank ? `Globe is blank${checks ? ' again' : ', so the app leaves the screen and comes back'}` : `Globe is fine${checks ? ' after coming back' : ''}`);
+      if (!blank || checks) return;
+      setChecks(1);
+      onBlank();
+    }, LOOK_AFTER);
+    return () => clearTimeout(timer);
+  }, [ready, checks, target, onBlank]);
+
+  const open = async ({ features, coordinates }: Parameters<NonNullable<ComponentProps<typeof ShapeSource>['onPress']>>[0]) => {
+    const tapped = nearest(features as Tapped[], coordinates);
+    if (!tapped) return;
+    const zoom = (await map.current?.getZoom()) ?? 0;
+    if (isWide(tapped, zoom)) {
+      const splits = await source.current?.getClusterExpansionZoom(tapped).catch(() => null);
+      return fly({ center: tapped.geometry.coordinates as Place['center'], zoom: Math.max(splits ?? 0, zoom + 1) + 0.2 });
+    }
+    const { point_count: count, id } = tapped.properties;
+    const items: number[] = count ? await idsOf(source.current, tapped, count) : [id!];
+    onOpen({ ...townOf(tapped), items });
+  };
+
+  /** Makes the pictures for the groups on the screen. */
+  const showCovers = async () => {
+    if (!covers.size) return;
+    const visible = await map.current?.queryRenderedFeaturesInRect([], KEPT, ['kept']).catch(() => null);
+    await load((visible?.features ?? []).map(({ properties }) => coverName(properties!.cover)));
+  };
+
+  const names = useMemo(() => layerNames(towns), [towns]);
+  const writing = noFont ? HIDDEN : undefined;
   return (
-    <MapView style={styles.map} styleURL="mapbox://styles/mapbox/dark-v11" projection="globe" scaleBarEnabled={false} logoPosition={{ bottom, left: 16 }} attributionPosition={{ bottom, right: 16 }}>
-      <Camera defaultSettings={START} />
-      <Atmosphere style={SKY} />
-      <ShapeSource id="photos" shape={shape}>
-        <CircleLayer id="dots" style={DOT} />
-      </ShapeSource>
-    </MapView>
+    <View style={styles.map} onTouchStart={() => { touched.current = true; }}>
+      <MapView
+        ref={map}
+        style={styles.map}
+        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL: 'mapbox://styles/mapbox/dark-v11' })}
+        projection="globe"
+        scaleBarEnabled={false}
+        // North stays up, so the user can't lose their way.
+        rotateEnabled={false}
+        pitchEnabled={false}
+        logoPosition={{ bottom, left: 16 }}
+        attributionPosition={{ bottom, right: 16 }}
+        onMapIdle={showCovers}
+        {...events}>
+        <Camera ref={camera} defaultSettings={{ centerCoordinate: start.center, zoomLevel: start.zoom, padding: PADDING }} />
+        <Atmosphere style={SKY} />
+        <Images images={COUNTS} />
+        {batches.map((batch, i) => <Images key={i} images={batch} />)}
+        <ShapeSource ref={source} id="photos" shape={shape} cluster clusterRadius={GROUP_RADIUS} clusterProperties={GROUP_PROPERTIES} hitbox={HITBOX} onPress={open}>
+          <CircleLayer id="phone" filter={PHONE} style={PHONE_STYLE} />
+          <CircleLayer id="kept" filter={KEPT} style={WAITING_STYLE} />
+          <SymbolLayer id="phoneCounts" filter={PHONE_GROUP} style={{ ...PHONE_COUNT_STYLE, ...writing }} />
+          <SymbolLayer id="covers" filter={KEPT} style={COVER_STYLE} />
+          <SymbolLayer id="names" filter={covers.size ? KEPT : PHONE_GROUP} style={{ ...(covers.size ? names.kept : names.phone), ...writing }} />
+          <SymbolLayer id="keptCounts" filter={KEPT} style={{ ...KEPT_COUNT_STYLE, ...writing }} />
+        </ShapeSource>
+      </MapView>
+      {Platform.OS === 'ios' && !ready && <Nudge />}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ map: { flex: 1 } });
+/**
+ * The map waits until React Native reports its size. On an iPhone that report sometimes stays in a queue until
+ * something else happens on the screen, and then the globe was missing until the first touch (about 1 in 3 starts
+ * on a simulator, React Native 0.88.2). A view that nobody sees changes a few times, and that empties the queue.
+ */
+function Nudge() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (count > 20) return;
+    const timer = setTimeout(() => setCount(count + 1), 150);
+    return () => clearTimeout(timer);
+  }, [count]);
+  return <View pointerEvents="none" style={[styles.nudge, count % 2 === 1 && styles.nudged]} />;
+}
+
+/** Follows how the map loads, and picks a map that works without internet. */
+function useMapStart(offline: boolean) {
+  const openedAt = useRef(Date.now()).current;
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [fontFailed, setFontFailed] = useState(false);
+  const plain = offline && failed && !ready;
+  useEffect(() => {
+    // An error during the start can fix itself, so wait before telling the user.
+    const timer = setTimeout(() => globeView.set({ failed: failed && !ready && !offline }), failed ? 4000 : 0);
+    return () => clearTimeout(timer);
+  }, [failed, ready, offline]);
+  return {
+    ready,
+    plain,
+    // The font for the numbers and names comes from the internet. While the map waits for it, it does not show the dots either.
+    noFont: offline && (plain || fontFailed),
+    events: {
+      onDidFinishLoadingStyle: () => {
+        if (plain || ready) return;
+        setReady(true);
+        log(`Map loaded in ${Date.now() - openedAt} ms`);
+      },
+      onMapLoadingError: (error?: { type?: string }) => (error?.type === 'glyphs' ? setFontFailed(true) : setFailed(true)),
+    },
+  };
+}
+
+async function idsOf(source: ShapeSource | null, group: Tapped, count: number): Promise<number[]> {
+  const leaves = await source?.getClusterLeaves(group, count, 0).catch(() => null);
+  const { features = [] }: { features?: Tapped[] } = (typeof leaves === 'string' ? JSON.parse(leaves) : leaves) ?? {};
+  return features.flatMap(({ properties }) => properties.id ?? []);
+}
+
+// ---------------------------------------------------------------- Looks
+
+const HITBOX = { width: 44, height: 44 };
+const SKY = { color: colors.skyLow, highColor: colors.skyHigh, spaceColor: colors.background, horizonBlend: 0.03, starIntensity: 0.3 };
+
+/** Without internet and without a saved map, Mapbox has no style, and then it shows no photos either. This one needs no download. */
+const PLAIN_STYLE = JSON.stringify({
+  version: 8,
+  sources: {},
+  glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+  layers: [{ id: 'land', type: 'background', paint: { 'background-color': colors.surfaceRaised } }],
+});
+
+const HIDDEN = { visibility: 'none' } as const;
+
+/** Mapbox's own type for these is too narrow for TypeScript to follow. */
+const rule = (expression: unknown[]) => expression as never;
+const PHONE = rule(['==', ['get', 'kept'], 0]);
+const PHONE_GROUP = rule(['all', ['==', ['get', 'kept'], 0], ['has', 'point_count']]);
+const KEPT = rule(['>', ['get', 'kept'], 0]);
+
+const PHONE_STYLE = {
+  circleColor: colors.phoneDot,
+  circleRadius: rule(['step', ['coalesce', ['get', 'point_count'], 1], 5, 2, 17, 100, 20, 1000, 23]),
+  circleStrokeColor: colors.phoneDotEdge,
+  circleStrokeWidth: 1,
+};
+
+// The app's own font is not on the phone in a form that the map can use. Mapbox has Inter, but not in semibold.
+const FONT = { textFont: ['Inter Bold', 'Arial Unicode MS Regular'], textAllowOverlap: true, textIgnorePlacement: true };
+const PHONE_COUNT_STYLE = { ...FONT, textField: rule(['get', 'point_count_abbreviated']), textSize: 11, textColor: colors.white };
+
+/** The pictures and the count's background have three pixels for each point. */
+const PIXELS = 1 / 3;
+/** Shows until the picture is there, and is then behind it. */
+const WAITING_STYLE = { circleColor: colors.surfaceRaised, circleRadius: 27, circleStrokeColor: colors.kept, circleStrokeWidth: 2.5 };
+const COVER_STYLE = { iconImage: rule(COVER_NAME), iconSize: PIXELS, iconAllowOverlap: true, iconIgnorePlacement: true };
+
+const COUNTS = { 'count-1': require('../../assets/map/count-1.png'), 'count-2': require('../../assets/map/count-2.png'), 'count-3': require('../../assets/map/count-3.png') };
+/** From the middle of the picture to the middle of the count. */
+const TO_COUNT = [24, -26];
+const KEPT_COUNT_STYLE = {
+  ...FONT,
+  textField: rule(['to-string', ['get', 'kept']]),
+  textSize: 11,
+  textColor: colors.onKept,
+  textOffset: TO_COUNT.map(points => points / 11),
+  iconImage: rule(['step', ['get', 'kept'], 'count-1', 10, 'count-2', 100, 'count-3']),
+  iconSize: PIXELS,
+  // The map makes this smaller together with the picture.
+  iconOffset: TO_COUNT.map(points => points / PIXELS),
+  iconAllowOverlap: true,
+  iconIgnorePlacement: true,
+};
+
+function layerNames(towns: string[]) {
+  const name = (number: unknown) => ['to-string', ['at', number, ['literal', towns.length ? towns : ['']]]];
+  const look = { textFont: FONT.textFont, textSize: 13, textColor: colors.white, textHaloColor: colors.nameShade, textHaloWidth: 1.2, textAnchor: 'top' as const };
+  const oneTown = (min: string, max: string) => ['==', ['get', min], ['get', max]];
+  const newestTown = name(COVER_TOWN);
+  return {
+    kept: {
+      ...look,
+      // A single memory has no group properties, and then both are empty.
+      textField: rule(['case', oneTown('keptTownMin', 'keptTownMax'), newestTown, ['concat', newestTown, ` ${text.globe.andMore}`]]),
+      textOffset: [0, 32 / 13],
+    },
+    phone: { ...look, textField: rule(['case', oneTown('townMin', 'townMax'), name(['get', 'townMin']), '']), textOffset: [0, 22 / 13] },
+  };
+}
+
+const styles = StyleSheet.create({ map: { flex: 1 }, nudge: { position: 'absolute', width: 1, height: 1, opacity: 0 }, nudged: { opacity: 0.01 } });

@@ -5,7 +5,14 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -109,6 +116,15 @@ class PhotoIndexModule : Module() {
       }
     }
     AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
+
+    AsyncFunction("mapPicture") Coroutine { file: String ->
+      withContext(Dispatchers.IO) {
+        val from = File(Uri.parse(file).path ?: throw PhotoIndexException("Not a file: $file"))
+        val to = File(context.cacheDir, "map/${from.nameWithoutExtension}.png")
+        if (!to.exists()) write(drawMapPicture(from), to, Bitmap.CompressFormat.PNG)
+        to.path
+      }
+    }
 
     AsyncFunction("reduceVideo") Coroutine { id: String -> reduceVideo(Uri.parse(id)) }
   }
@@ -282,12 +298,44 @@ class PhotoIndexModule : Module() {
     }
   }
 
+  /** A square with round corners and an amber edge, 61 points wide, three pixels for each point. The iPhone version draws the same. */
+  private fun drawMapPicture(file: File): Bitmap {
+    // The example photos are inside the app. In a release build they have only a name.
+    val inApp = if (file.isAbsolute) 0 else context.resources.getIdentifier(file.path, "drawable", context.packageName)
+    val source = if (inApp != 0) ImageDecoder.createSource(context.resources, inApp) else ImageDecoder.createSource(file)
+    val photo = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+      val scale = 176.0 / minOf(info.size.width, info.size.height)
+      if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    val picture = Bitmap.createBitmap(183, 183, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(picture)
+    canvas.scale(3f, 3f)
+    val edge = RectF(1.25f, 1.25f, 59.75f, 59.75f)
+    val scale = 58.5f / minOf(photo.width, photo.height)
+    // A shader has smooth corners. A clipped canvas does not.
+    val shader = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    shader.setLocalMatrix(Matrix().apply {
+      setScale(scale, scale)
+      postTranslate((61 - photo.width * scale) / 2, (61 - photo.height * scale) / 2)
+    })
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    paint.shader = shader
+    canvas.drawRoundRect(edge, 13.25f, 13.25f, paint)
+    paint.shader = null
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.5f
+    paint.color = Color.rgb(255, 181, 71)
+    canvas.drawRoundRect(edge, 13.25f, 13.25f, paint)
+    return picture
+  }
+
   /** Writes to another name first, so nobody can open a file that is only half written. */
-  private fun write(image: Bitmap, file: File) {
+  private fun write(image: Bitmap, file: File, format: Bitmap.CompressFormat = Bitmap.CompressFormat.JPEG) {
     file.parentFile?.mkdirs()
     val unfinished = File(file.path + UUID.randomUUID())
     try {
-      unfinished.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+      unfinished.outputStream().use { image.compress(format, 82, it) }
       if (!unfinished.renameTo(file)) throw PhotoIndexException("The picture could not be saved")
     } finally {
       unfinished.delete()

@@ -15,7 +15,12 @@ export type RootParams = {
   Unplaced: undefined;
   ChoosePhotos: { group: string };
   PlaceOnMap: undefined;
-  Place: { id: string };
+  /** Everything from one town, or only the items in the group that the user tapped. */
+  Place: { id: string; name: string; items?: number[] };
+  /** See GlobeRestScreen. */
+  GlobeRest: undefined;
+  /** Test options. */
+  GlobeLog: undefined;
   Viewer: { id: string };
   /** Development only. */
   Parts: undefined;

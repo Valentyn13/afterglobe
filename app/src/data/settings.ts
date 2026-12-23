@@ -18,12 +18,19 @@ export type Settings = {
   firstLaunchDone: boolean;
   showPhonePhotos: boolean;
   answers: Answers;
+  /** The user closed the message about selected photos. */
+  selectedPhotosSeen: boolean;
+  /** Shows the test options in Profile, also in the real app. See AboutScreen. */
+  testOptions: boolean;
+  /** Test options: many made-up photos and kept memories on the globe. */
+  testDots: boolean;
+  testMemories: boolean;
   /** Development only: fills the screens with the example photos from the designs. */
   examplePhotos: boolean;
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { firstLaunchDone: false, showPhonePhotos: true, answers: {}, examplePhotos: false };
+const DEFAULTS: Settings = { firstLaunchDone: false, showPhonePhotos: true, answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

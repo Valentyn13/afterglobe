@@ -7,15 +7,16 @@ import { Icon, type IconName } from './Icon';
 import { RoundButton } from './RoundButton';
 import { Txt } from './Txt';
 
-type FloatingProps = { icon?: IconName; title: string; body: string; children?: ReactNode };
+type FloatingProps = { icon?: IconName; title: string; body: string; children?: ReactNode; /** Only for a message that the user does not need again. */ onClose?: () => void };
 
 /** A message over the globe, above the tab bar. The buttons are its children. */
-export function FloatingSheet({ icon, title, body, children }: FloatingProps) {
+export function FloatingSheet({ icon, title, body, children, onClose }: FloatingProps) {
   return (
     <View style={styles.floating}>
       <View style={styles.floatingTitle}>
         {icon && <Icon name={icon} size={22} color="textSecondary" />}
         <Txt accessibilityRole="header" kind="title" style={styles.grow}>{title}</Txt>
+        {onClose && <RoundButton icon="close" label={text.close} onPress={onClose} style={styles.floatingClose} />}
       </View>
       <Txt color="textSecondary">{body}</Txt>
       {children && <View style={styles.floatingButtons}>{children}</View>}
@@ -74,6 +75,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   floating: { paddingHorizontal: 19, paddingTop: 15, paddingBottom: 19, borderRadius: radius.sheet, borderWidth: 1, borderColor: colors.glassEdge, backgroundColor: colors.surfaceOverGlobe },
   floatingTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  // It must not make the title taller.
+  floatingClose: { marginVertical: -9, marginRight: -7 },
   floatingButtons: { marginTop: 18, gap: 10 },
   sideBySide: { flexDirection: 'row', gap: 10 },
   screen: { flex: 1, justifyContent: 'flex-end' },
