@@ -9,11 +9,17 @@
 /* Begin PBXBuildFile section */
 		0C80B921A6F3F58F76C31292 /* libPods-Afterglobe.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-Afterglobe.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		18848CCD49AB2A1050463172 /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B0E5D482A928FDDB64E1F882 /* Inter-Bold.ttf */; };
+		363539E5D0DFA4C3449FAAE5 /* SchibstedGrotesk-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7B7A9FBC33917400320540D7 /* SchibstedGrotesk-LICENSE.txt */; };
 		52B9543541BF60A1B7D8560C /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05401A60114ECCA04B7F9461 /* ExpoModulesProvider.swift */; };
+		5795DA823D8058F26F2AB0CD /* Inter-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C1042C00F7139B33E4ED3BF3 /* Inter-LICENSE.txt */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		A06A4F174A6AB5C1C6D0A9A2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		A73AD019CE3D7AAB4E27C9C0 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FF5D95C712DF38435750EEC1 /* Inter-Regular.ttf */; };
+		A8037D2D7CA9E7EC2B70C6D6 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B1F710EF4100BB14B5F01562 /* Inter-SemiBold.ttf */; };
+		D9426474C40DD61DCB186927 /* SchibstedGrotesk-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B4D4AB0B8C07BD17AB56625C /* SchibstedGrotesk-Bold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,8 +33,14 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-Afterglobe.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Afterglobe.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Afterglobe/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = Afterglobe/SceneDelegate.swift; sourceTree = "<group>"; };
+		7B7A9FBC33917400320540D7 /* SchibstedGrotesk-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "SchibstedGrotesk-LICENSE.txt"; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = Afterglobe/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		B0E5D482A928FDDB64E1F882 /* Inter-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = "Inter-Bold.ttf"; sourceTree = "<group>"; };
+		B1F710EF4100BB14B5F01562 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = "Inter-SemiBold.ttf"; sourceTree = "<group>"; };
+		B4D4AB0B8C07BD17AB56625C /* SchibstedGrotesk-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = "SchibstedGrotesk-Bold.ttf"; sourceTree = "<group>"; };
+		C1042C00F7139B33E4ED3BF3 /* Inter-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "Inter-LICENSE.txt"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		FF5D95C712DF38435750EEC1 /* Inter-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = "Inter-Regular.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -43,6 +55,20 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		01720D96405916B133602D57 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				B0E5D482A928FDDB64E1F882 /* Inter-Bold.ttf */,
+				C1042C00F7139B33E4ED3BF3 /* Inter-LICENSE.txt */,
+				FF5D95C712DF38435750EEC1 /* Inter-Regular.ttf */,
+				B1F710EF4100BB14B5F01562 /* Inter-SemiBold.ttf */,
+				B4D4AB0B8C07BD17AB56625C /* SchibstedGrotesk-Bold.ttf */,
+				7B7A9FBC33917400320540D7 /* SchibstedGrotesk-LICENSE.txt */,
+			);
+			name = Fonts;
+			path = ../assets/native/fonts;
+			sourceTree = "<group>";
+		};
 		13B07FAE1A68108700A75B9A /* Afterglobe */ = {
 			isa = PBXGroup;
 			children = (
@@ -89,6 +115,7 @@
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
 				28415C311325692596906CBF /* ExpoModulesProviders */,
+				01720D96405916B133602D57 /* Fonts */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -184,6 +211,12 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				A06A4F174A6AB5C1C6D0A9A2 /* PrivacyInfo.xcprivacy in Resources */,
+				18848CCD49AB2A1050463172 /* Inter-Bold.ttf in Resources */,
+				5795DA823D8058F26F2AB0CD /* Inter-LICENSE.txt in Resources */,
+				A73AD019CE3D7AAB4E27C9C0 /* Inter-Regular.ttf in Resources */,
+				A8037D2D7CA9E7EC2B70C6D6 /* Inter-SemiBold.ttf in Resources */,
+				D9426474C40DD61DCB186927 /* SchibstedGrotesk-Bold.ttf in Resources */,
+				363539E5D0DFA4C3449FAAE5 /* SchibstedGrotesk-LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

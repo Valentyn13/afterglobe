@@ -1,0 +1,55 @@
+import { useSyncExternalStore } from 'react';
+import Storage from 'expo-sqlite/kv-store';
+import type { text } from '../text';
+
+type Onboarding = typeof text.onboarding;
+
+/** The onboarding answers. They stay on this phone. */
+export type Answers = {
+  miss?: keyof Onboarding['miss']['answers'];
+  who?: keyof Onboarding['who']['answers'];
+  looked?: keyof Onboarding['looked']['answers'];
+  /** Which of the example photos. */
+  keep?: number;
+  older?: keyof Onboarding['older']['answers'];
+};
+
+export type Settings = {
+  firstLaunchDone: boolean;
+  showPhonePhotos: boolean;
+  answers: Answers;
+  /** Development only: fills the screens with the example photos from the designs. */
+  examplePhotos: boolean;
+};
+
+const KEY = 'settings';
+const DEFAULTS: Settings = { firstLaunchDone: false, showPhonePhotos: true, answers: {}, examplePhotos: false };
+
+// Read at once, before the first screen is drawn, so the app never starts on the wrong one.
+function load(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(Storage.getItemSync(KEY) ?? '{}') };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+let current = load();
+const listeners = new Set<() => void>();
+
+export const getSettings = () => current;
+
+export function saveSettings(change: Partial<Settings>) {
+  current = { ...current, ...change };
+  Storage.setItemSync(KEY, JSON.stringify(current));
+  listeners.forEach(listener => listener());
+}
+
+export const useSettings = () =>
+  useSyncExternalStore(
+    listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSettings,
+  );

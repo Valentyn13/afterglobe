@@ -1,0 +1,99 @@
+import { useNavigation } from '@react-navigation/native';
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { text } from '../text';
+import { colors, margin, TOUCH } from '../theme/theme';
+import { Button, type ButtonProps } from './Button';
+import { Fade } from './Fade';
+import { Press } from './Press';
+import { RoundButton } from './RoundButton';
+import { TOP } from './Screen';
+import { Txt } from './Txt';
+
+type PictureProps = { picture: ReactNode; header?: ReactNode; /** Just above the title. */ above?: ReactNode; title: string; body: string; button: string; onPress: () => void; /** Between the text and the button. */ gap?: number; /** The picture brings its own shade behind the text. */ shaded?: boolean };
+
+/** A picture over the whole screen, with a title, a text and a button at the bottom. */
+export function PicturePage({ picture, header, above, title, body, button, onPress, gap = 44, shaded }: PictureProps) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={styles.screen}>
+      {picture}
+      <ScrollView alwaysBounceVertical={false} style={{ marginTop: insets.top + TOP + TOUCH }} contentContainerStyle={[styles.picture, { paddingBottom: insets.bottom + 20 }]}>
+        <View>
+          {!shaded && <Fade stops={[[0, 0], [0.22, 0.94], [0.5, 1], [1, 1]]} style={styles.fade} />}
+          {above}
+          <Txt accessibilityRole="header" kind="largeTitle">{title}</Txt>
+          <Txt color="textSecondary" style={styles.body}>{body}</Txt>
+          <Button title={button} onPress={onPress} style={{ marginTop: gap }} />
+        </View>
+      </ScrollView>
+      {header}
+    </View>
+  );
+}
+
+type QuestionProps = {
+  picture?: ReactNode;
+  /** Moves the title down, below a picture. The design leaves 546 for the rest of the screen. */
+  belowPicture?: boolean;
+  header: ReactNode;
+  title: string;
+  body: string;
+  button: Omit<ButtonProps, 'style'>;
+  children: ReactNode;
+};
+
+/** A title and answers from the top, and a button that is always visible at the bottom. */
+export function QuestionPage({ picture, belowPicture, header, title, body, button, children }: QuestionProps) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  // Below the back button, so large text that scrolls does not go under it.
+  const top = insets.top + TOP + TOUCH;
+  return (
+    <View style={styles.screen}>
+      {picture}
+      <ScrollView alwaysBounceVertical={false} style={[styles.grow, { marginTop: top }]} contentContainerStyle={[styles.question, belowPicture && { paddingTop: Math.max(20, height - 546 - top) }]}>
+        <Txt accessibilityRole="header" kind="largeTitle">{title}</Txt>
+        <Txt color="textSecondary" style={styles.body}>{body}</Txt>
+        {children}
+      </ScrollView>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
+        <Button {...button} />
+      </View>
+      {header}
+    </View>
+  );
+}
+
+/** Back, how far along, and Skip. */
+export function OnboardingHeader({ step, of, onSkip }: { step: number; of: number; onSkip: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { goBack } = useNavigation();
+  return (
+    <View style={[styles.header, { top: insets.top + TOP }]}>
+      <RoundButton glass icon="back" label={text.back} onPress={goBack} />
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={text.onboarding.progress(step, of)} style={styles.track}>
+        <View style={[styles.done, { width: `${(step / of) * 100}%` }]} />
+      </View>
+      <Press onPress={onSkip} style={styles.skip}>
+        <Txt kind="subheadStrong" maxFontSizeMultiplier={1.4}>{text.skip}</Txt>
+      </Press>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  grow: { flex: 1 },
+  picture: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: margin.firstLaunch, paddingTop: 20 },
+  // Starts above the title and goes past the end of the screen.
+  fade: { top: -52, bottom: -120, left: -margin.firstLaunch, right: -margin.firstLaunch },
+  body: { marginTop: 8 },
+  question: { flexGrow: 1, paddingHorizontal: margin.firstLaunch, paddingTop: 20, paddingBottom: 16 },
+  footer: { paddingHorizontal: margin.firstLaunch, paddingTop: 8 },
+  header: { position: 'absolute', left: margin.screen, right: margin.screen, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.track },
+  done: { height: 4, borderRadius: 2, backgroundColor: colors.white },
+  skip: { minWidth: 53, minHeight: TOUCH, alignItems: 'flex-end', justifyContent: 'center' },
+});
