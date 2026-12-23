@@ -15,6 +15,8 @@ import { text } from '../text';
 import { colors, keptGlow } from '../theme/theme';
 
 const STEPS = 8;
+/** Where the Earth starts on the last step. */
+const LOW = 520;
 const words = text.onboarding;
 
 const PLACES: Record<NonNullable<Answers['miss']>, ImageSourcePropType> = {
@@ -135,10 +137,9 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
           title={words.older.title}
           body={words.older.body}
           picture={
-            <>
-              <Earth top={520} />
+            <Earth top={LOW}>
               <Fade stops={[[0, 1], [0.12, 0.15], [1, 0.55]]} style={styles.lowFade} />
-            </>
+            </Earth>
           }>
           <Rows answers={words.older.answers} selected={answers.older} onSelect={older => save({ older })} />
         </QuestionPage>
@@ -180,7 +181,7 @@ function TramPicture() {
 
 function TopPicture({ photo }: { photo: ImageSourcePropType }) {
   const { height } = useWindowDimensions();
-  const size = Math.max(200, height - 522);
+  const size = Math.max(160, height - 522);
   return (
     <>
       <Image source={photo} resizeMode="cover" style={[styles.top, { height: size }]} />
@@ -245,7 +246,7 @@ const styles = StyleSheet.create({
   statusFade: { top: 0, height: 150 },
   toBottom: { bottom: 0 },
   photoEnd: { height: 162 },
-  lowFade: { bottom: 0, height: 332 },
+  lowFade: { top: LOW, bottom: 0 },
   glow: {
     position: 'absolute',
     left: -14,

@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { colors, radius, TOUCH } from '../theme/theme';
 import { Icon, type IconName } from './Icon';
 import { Press, type PressProps } from './Press';
@@ -11,18 +11,20 @@ export function RoundButton({ icon, label, glass, count = 0, style, ...rest }: P
   return (
     <Press {...rest} accessibilityLabel={label} style={[styles.button, glass ? styles.glass : styles.quiet, style]}>
       <Icon name={icon} />
-      {count > 0 && <Count value={count} style={styles.count} />}
+      {count > 0 && <Count big value={count} style={styles.count} />}
     </Press>
   );
 }
 
 /** A white number on a button or tab. The button's label must also say it, for screen readers. */
-export function Count({ value, style }: { value: number; style?: object }) {
+export function Count({ value, big, style }: { value: number; big?: boolean; style: ViewStyle }) {
   return (
-    <View style={[styles.badge, style]}>
-      <Txt kind="small" color="onWhite" maxFontSizeMultiplier={1.3}>
-        {value > 999 ? '999+' : value}
-      </Txt>
+    <View pointerEvents="none" style={[styles.room, style]}>
+      <View style={[styles.badge, big && styles.big]}>
+        <Txt kind="small" color="onWhite" maxFontSizeMultiplier={1.3}>
+          {value > 999 ? '999+' : value}
+        </Txt>
+      </View>
     </View>
   );
 }
@@ -32,5 +34,8 @@ const styles = StyleSheet.create({
   quiet: { backgroundColor: colors.surfaceRaised },
   glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassEdge },
   badge: { minWidth: 18, minHeight: 16, paddingHorizontal: 5, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
-  count: { position: 'absolute', top: -6, right: -6, minHeight: 18 },
+  big: { minHeight: 18 },
+  // Wider than the button, so a long number stays on one line.
+  room: { position: 'absolute', width: 80 },
+  count: { top: -6, right: -6, alignItems: 'flex-end' },
 });

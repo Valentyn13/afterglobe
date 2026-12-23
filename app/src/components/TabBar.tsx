@@ -69,5 +69,5 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center', gap: 3 },
   selected: { backgroundColor: colors.selectedTab },
-  count: { position: 'absolute', left: 16.5, top: -4 },
+  count: { left: 16.5, top: -4, alignItems: 'flex-start' },
 });

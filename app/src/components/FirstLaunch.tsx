@@ -19,7 +19,7 @@ export function PicturePage({ picture, header, above, title, body, button, onPre
   return (
     <View style={styles.screen}>
       {picture}
-      <ScrollView alwaysBounceVertical={false} contentContainerStyle={[styles.picture, { paddingTop: insets.top + TOP + TOUCH + 20, paddingBottom: insets.bottom + 20 }]}>
+      <ScrollView alwaysBounceVertical={false} style={{ marginTop: insets.top + TOP + TOUCH }} contentContainerStyle={[styles.picture, { paddingBottom: insets.bottom + 20 }]}>
         <View>
           {!shaded && <Fade stops={[[0, 0], [0.22, 0.94], [0.5, 1], [1, 1]]} style={styles.fade} />}
           {above}
@@ -48,11 +48,12 @@ type QuestionProps = {
 export function QuestionPage({ picture, belowPicture, header, title, body, button, children }: QuestionProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const top = insets.top + TOP + TOUCH + 20;
+  // Below the back button, so large text that scrolls does not go under it.
+  const top = insets.top + TOP + TOUCH;
   return (
     <View style={styles.screen}>
       {picture}
-      <ScrollView alwaysBounceVertical={false} style={styles.grow} contentContainerStyle={[styles.question, { paddingTop: belowPicture ? Math.max(top, height - 546) : top }]}>
+      <ScrollView alwaysBounceVertical={false} style={[styles.grow, { marginTop: top }]} contentContainerStyle={[styles.question, belowPicture && { paddingTop: Math.max(20, height - 546 - top) }]}>
         <Txt accessibilityRole="header" kind="largeTitle">{title}</Txt>
         <Txt color="textSecondary" style={styles.body}>{body}</Txt>
         {children}
@@ -85,11 +86,11 @@ export function OnboardingHeader({ step, of, onSkip }: { step: number; of: numbe
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   grow: { flex: 1 },
-  picture: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: margin.firstLaunch },
+  picture: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: margin.firstLaunch, paddingTop: 20 },
   // Starts above the title and goes past the end of the screen.
   fade: { top: -52, bottom: -120, left: -margin.firstLaunch, right: -margin.firstLaunch },
   body: { marginTop: 8 },
-  question: { flexGrow: 1, paddingHorizontal: margin.firstLaunch, paddingBottom: 16 },
+  question: { flexGrow: 1, paddingHorizontal: margin.firstLaunch, paddingTop: 20, paddingBottom: 16 },
   footer: { paddingHorizontal: margin.firstLaunch, paddingTop: 8 },
   header: { position: 'absolute', left: margin.screen, right: margin.screen, flexDirection: 'row', alignItems: 'center', gap: 16 },
   track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.track },

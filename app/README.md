@@ -57,6 +57,12 @@ npm run types
 npm run lint
 ```
 
+If a **development** build for iPhone fails to link, or the app stops at launch with "Symbol not found", the ready-made React files can still be the release ones. Run this, then build again. The build then swaps the files:
+
+```bash
+for d in React-Core-prebuilt hermes-engine ReactNativeDependencies; do printf Release > ios/Pods/$d/.last_build_configuration; done
+```
+
 The app must not ask for the phone's own location. The map package adds that permission, and `android/app/src/main/AndroidManifest.xml` removes it. Check the built Android app after adding a package.
 
 ## Folders
@@ -64,9 +70,14 @@ The app must not ask for the phone's own location. The map package adds that per
 | Path | What it is |
 |---|---|
 | `src/screens` | Screens |
+| `src/components` | Parts that screens share: buttons, sheets, tab bar, photo tiles |
+| `src/navigation` | Which screens exist and how they open |
 | `src/globe` | The Mapbox globe |
-| `src/theme` | Colors and text styles |
+| `src/data` | Saved settings, and the photos the screens show |
+| `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
+| `src/dev` | Example photos and the page with all shared parts. Only in development builds, under Profile |
+| `assets` | Fonts and example photos |
 | `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
 
 The app icon is temporary.
