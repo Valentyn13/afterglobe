@@ -2,10 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft v6, focused on one feature: Living Globe |
-| **Date** | 23 December 2026 |
+| **Status** | Draft v7, focused on one feature: Living Globe, now with Trips |
+| **Date** | 24 December 2026 |
 | **Platforms** | iOS 16.4 or later and Android 11 or later, built with React Native. A view-only web version follows. |
 | **Name** | "Afterglobe" is a working title. A quick search found no app with this exact name, but no trademark check has been done. |
+
+**Changed from v6:** Trips are added (section 4.12). The user starts a trip, and everything they take during it belongs to that trip. The filter on the globe shows one year or one trip.
 
 **Changed from v5:** The globe starts with photos and videos from the last 2 weeks, not the whole library. The user adds older ones when they want to. Onboarding screen 8 now asks which older photos to add first.
 
@@ -105,6 +107,8 @@ Eight short screens show the main idea and ask questions the user answers by tap
 5. Each chosen item flies to its place on the globe, which lights up.
 6. The upload runs while the user carries on.
 
+During a trip, the new items also belong to that trip (section 4.12). The user does nothing extra for this.
+
 Photos the user does not choose stay on the phone. They are not deleted, and the app does not keep asking about them. They appear as faint dots, unless the user has hidden phone photos.
 
 ### 4.6 Exploring the globe
@@ -117,7 +121,7 @@ Photos the user does not choose stay on the phone. They are not deleted, and the
 - Tapping a cluster opens the **place view**: kept memories first, then phone photos, unless they are hidden.
 - The user can select phone photos in the place view and tap **Keep**, one by one or all at once.
 - Before a large upload, the app shows the number of items and the estimated upload size, and asks the user to confirm.
-- A date filter shows one year or one trip period.
+- A filter shows everything, one year or one trip. Everything is the default. Section 4.12 says what a trip is.
 
 ### 4.7 Uploading
 
@@ -149,7 +153,8 @@ Photos the user does not choose stay on the phone. They are not deleted, and the
 - **Remove from globe** deletes our server copy. The original on the phone is never touched. If the original is no longer on the phone, the app warns that this is the only copy.
 - The app never deletes photos from the phone's library.
 - The user can move a kept memory to the right place on the map. This changes it only in Afterglobe.
-- Deleting the account deletes all kept memories from our servers.
+- Deleting a trip never deletes photos, and never takes anything off the globe (section 4.12).
+- Deleting the account deletes all kept memories and trips from our servers.
 
 ### 4.9 Special cases
 
@@ -189,22 +194,102 @@ These limits are agreed for the first version. At roughly 3 MB per photo and 60â
 The user logs in on a computer and sees their globe on a big screen.
 
 - It shows **only kept memories stored on our servers**. Phone photos never appear, because we do not have them.
-- It has the same globe, clusters, place view and date filter as the app.
+- It has the same globe, clusters, place view and filter as the app. A trip shows only its kept memories.
 - It is view-only at first. Keeping, moving and removing memories happens in the app.
 - A memory appears after its upload is finished.
 - It is private and needs a login. Hidden areas are hidden here too.
 - If the account has no kept memories, the page explains how to add them from the phone.
 - Some browsers cannot show iPhone's HEIC photos, so our servers also make a copy that every browser can open.
 
+### 4.12 Trips
+
+A trip is a name and a period of time. Everything the user takes in that period belongs to the trip.
+
+**The main rules**
+
+- The user starts a trip. Until they end it, all new photos and videos belong to it.
+- Photos from a trip show on the globe like all others. A trip changes nothing there by itself.
+- When the user wants, they see only one trip: on the globe, or as a list of everything in it.
+- Only one trip can be active at a time, and a photo belongs to one trip at most. Trips cannot overlap.
+
+**What belongs to a trip**
+
+- The date a photo was taken decides, not the date the app found it. The user does not need to open the app during the trip.
+- Phone photos and kept memories both belong. Being in a trip does not keep a photo, upload it or use up the limits.
+- Photos without a location belong too. They are in the trip's list, and on the globe once the user places them.
+- The user can put any photo in a trip, move it to another trip or take it out. This choice wins over the date, also when the days of the trip change later.
+- A photo without a date joins a trip only when the user adds it.
+
+**Starting**
+
+1. The user taps the filter on the globe, or opens **Trips** in Memories, and taps **Start a trip**.
+2. They can type a name. Without one, the trip is named after its first day, for example "Trip from 24 December 2026".
+3. It starts now. If they forgot to start it, they choose an earlier first day, and photos from then on join.
+4. If they also choose a last day, it is a finished trip from the past.
+
+If some of those days are not on the globe yet, the app says so and offers to add those photos, as with Add older photos.
+
+**During a trip**
+
+- The globe shows the name of the active trip at the top. Tapping it opens the trip.
+- If another trip is active when the user starts one, the app asks to end that one first.
+- After 2 weeks, the app asks on the globe whether the trip is still going on: **End trip** or **Still travelling**. It asks again every 2 weeks. It never ends a trip by itself, and sends no notifications.
+
+**Ending**
+
+- **End trip** ends it now. If the user forgot, they choose an earlier last day. Photos taken after it leave the trip, but stay where they are on the globe.
+- The user can change the name and the days at any time, and can make the last trip active again if no other trip has started since.
+
+**Seeing one trip**
+
+- The filter on the globe has everything, the trips and the years. The user chooses one: a trip replaces a year, and a year replaces a trip.
+- With a trip chosen, the globe turns to it and shows only its photos. Clusters, numbers, the place view and Unplaced follow the filter too.
+- The filter button shows the name of the trip. The globe shows everything again when the user chooses that, or the next time the app opens.
+- **Phone photos** still works. If it hides everything in the chosen trip, the globe says so and offers to show them.
+- If a trip has no photos with a location, the globe says so and offers to place them.
+- When the user keeps, places or moves something outside the chosen trip, the globe shows everything again, so they see the result.
+
+**The trip itself**
+
+- **Trips** is in Memories, next to Places and Dates. Each trip shows a cover, its dates, and how many items it has and how many are kept. The active one comes first.
+- A trip opens as a list by day, with everything in it: kept memories, phone photos and photos without a location. It shows phone photos also when they are hidden on the globe.
+- Photos open and are kept there in the same way as in the place view.
+- From here the user can see the trip on the globe, place photos without a location, end the trip, change it or delete it.
+- The viewer shows which trip a photo is in, and changes it there. Where the user can choose several photos to move, they can also choose a trip for them.
+
+**Deleting**
+
+Deleting a trip removes only the name and the period. The app asks first, and says that all photos stay. Kept memories stay kept.
+
+**What we save**
+
+- On the phone: the name, the first and last moment, and which photos the user added or took out by hand.
+- In the account: a trip with at least one kept memory, with its name, its period and which kept memories belong to it. So it is on the web and comes back on a new phone. A trip with nothing kept stays on the phone.
+- We never upload how many phone photos a trip has, or anything about them.
+
+**Special cases**
+
+| Case | What happens |
+|---|---|
+| The chosen days overlap another trip | The app names that trip and asks for other days. |
+| Some photos of a trip are in a hidden area | They do not show in the trip or its numbers, and the app does not say that some are missing. |
+| A phone photo in a trip is deleted from the phone | It disappears from the trip. A kept memory stays. |
+| The user travels to another time zone | Nothing moves. A trip is saved as exact moments, not as dates. |
+| A picture saved from a chat during the trip | It belongs to the trip if its date fits. The user can take it out. |
+| The app can see only selected photos, or none | The trip shows what the app can see, and all kept memories. |
+| A trip has no photos yet | Its list says that new photos will appear there. |
+
 ## 5. Main screens
 
 1. **Welcome, onboarding and sign up:** the first screens of a new user, before photo access.
-2. **Globe:** the home screen, with the New card, phone photos button, Add older photos and date filter.
+2. **Globe:** the home screen, with the New card, phone photos button, Add older photos, the filter for years and trips, and the name of the active trip.
 3. **New:** recent photos and videos grouped by place, ready to select.
 4. **Place view:** everything from one place.
-5. **Viewer:** one photo or video in full screen, with Keep, Move and Remove.
+5. **Viewer:** one photo or video in full screen, with Keep, Move and Remove, and the trip it is in.
 6. **Unplaced:** items without a location.
-7. **Web globe:** kept memories only, view-only.
+7. **Memories:** what the user kept, by place or by date, and their trips.
+8. **Trip:** everything from one trip, with a way to see it on the globe.
+9. **Web globe:** kept memories only, view-only.
 
 Settings and payments are standard and not described here.
 
@@ -222,6 +307,9 @@ Settings and payments are standard and not described here.
 - A 4K video is saved in 1080p with its sound, date and location, and the original on the phone is unchanged.
 - Photos the user has not chosen show on the map in the right clusters, without being uploaded.
 - A user cannot go over 500 photos or 50 videos, even with two phones on one account.
+- After the user starts a trip, everything they take belongs to it until they end it, also without opening the app and also without a location.
+- Trip photos show on the globe like all others. Choosing a trip in the filter leaves only that trip, and choosing everything brings the rest back.
+- Changing, ending or deleting a trip never deletes a photo or takes a kept memory off the globe.
 - The globe stays smooth after the user adds older photos, up to 20,000 phone photos and a full set of kept memories.
 
 The web version is ready when it shows every saved memory from the account, and nothing that was not uploaded.
@@ -232,7 +320,8 @@ A map of someone's photos can show where they live and who they spend time with.
 
 - Only chosen items leave the phone.
 - Kept memories are private. There is no public profile.
-- The user can hide an area, such as home, from the globe.
+- The user can hide an area, such as home, from the globe. It is hidden in trips too.
+- The name and days of a trip leave the phone only when something in it is kept.
 - Uploaded files and locations are encrypted when sent and when stored.
 
 ## 8. Platform limits that shape the product
@@ -261,11 +350,11 @@ Afterglobe's difference is **choice**: the user lights up the globe with the mom
 | Step | Contents |
 |---|---|
 | **Technical trial** | Read locations from photos and videos on real iOS and Android phones. Test globe speed with a large library. Test how long it takes to reduce a 4K video on an older phone, and how much battery it uses. |
-| **First version** | The mobile app: sections 4.1 to 4.10 |
+| **First version** | The mobile app: sections 4.1 to 4.10, and Trips in section 4.12 |
 | **Web version** | Section 4.11, once uploads from the app work reliably |
 | **Decide next** | Use feedback from the first version to choose what comes after it |
 
-**Not in scope:** trip films, recognising what is in a photo, location notifications, social feed, shared globes, photo editing, uploading from the web.
+**Not in scope:** trip films, starting trips automatically, sharing a trip, recognising what is in a photo, location notifications, social feed, shared globes, photo editing, uploading from the web.
 
 ## 11. How to measure success
 
@@ -286,8 +375,10 @@ These targets are starting assumptions, not benchmarks. Adjust them after the fi
 
 1. **What happens when a user reaches the limit?** Suggestion: in the first version, they remove something to make space. A paid plan with higher limits can come later.
 2. **Should web users be able to manage memories, not only view them?** Suggestion: decide after the first web version.
+3. **Should the app notice a trip by itself and offer to start it?** Suggestion: not in the first version. Many photos have no location, so it would often be wrong.
+4. **Do the suggested details of Trips feel right in use?** These are one trip at a time, one trip per photo, the date taken as the rule, and the question after 2 weeks. Suggestion: try them on a real trip first.
 
-**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers.
+**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers. The user starts a trip, and all new photos and videos belong to it. They show on the globe as usual, and the user can choose to see only one trip.
 
 ## Sources
 

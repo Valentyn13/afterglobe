@@ -24,7 +24,7 @@ Everything is in the `Afterglobe` folder, one level above this one.
 
 | Path | What it is |
 |---|---|
-| [PRD.md](../PRD.md) | The product rules, v6. It decides how things behave. |
+| [PRD.md](../PRD.md) | The product rules, v7. It decides how things behave. |
 | [designs/](../designs/) | Overview images. `designs/figma-import/` has one SVG per screen, with exact text, sizes and colors. They decide how things look. |
 | [photo-test/](../photo-test/) | A working test app: photo reading in Swift and Kotlin, and a Mapbox globe. **Reuse its code. Do not build the real app inside it.** |
 | [PHOTO-ACCESS-INVESTIGATION.md](../PHOTO-ACCESS-INVESTIGATION.md) | What iOS and Android allow, with test results |

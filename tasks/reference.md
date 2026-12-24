@@ -120,7 +120,7 @@ One thing to be exact about: photos and their places never leave the phone, but 
 
 - **Onboarding answers:** the designs show one already selected. The PRD says nothing is selected in advance, and Continue works only after a choice. Follow the PRD.
 - **"Older" on the globe:** the PRD calls the button "Add older photos". The full name did not fit, so it says "Older" with a plus. Give it the full name for screen readers.
-- **Trip filter:** the PRD wants a filter for "one year or one trip period", but nothing says what a trip is. Build years only.
+- **Trip filter:** the designs have no trips. PRD v7, section 4.12, says what a trip is and how the filter works.
 
 ## Screens with no design
 
