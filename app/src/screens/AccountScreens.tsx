@@ -7,7 +7,7 @@ import { FormPage } from '../components/FormPage';
 import { Press } from '../components/Press';
 import { BottomSheet } from '../components/Sheet';
 import { Txt } from '../components/Txt';
-import { cleanEmail, CODE_LENGTH, enterCode, logOut, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
+import { cleanEmail, CODE_LENGTH, deleteAccount, enterCode, logOut, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
 import { getSettings, saveSettings } from '../data/settings';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -194,6 +194,35 @@ export function LogOutSheet({ navigation }: NativeStackScreenProps<RootParams, '
         </View>
       }
     />
+  );
+}
+
+/** After deleting, the welcome screen opens by itself. See Navigation. */
+export function DeleteAccountSheet({ navigation }: NativeStackScreenProps<RootParams, 'DeleteAccount'>) {
+  const [problem, setProblem] = useState<Problem>();
+  const [busy, setBusy] = useState(false);
+  const say = words.delete;
+  const remove = async () => {
+    if (busy) return;
+    setProblem(undefined);
+    setBusy(true);
+    setProblem(await deleteAccount());
+    setBusy(false);
+  };
+  const close = () => { if (!busy) navigation.goBack(); };
+  return (
+    <BottomSheet
+      title={say.title}
+      body={say.body}
+      onClose={close}
+      footer={
+        <View style={styles.buttons}>
+          <Button danger kind="quiet" disabled={busy} title={busy ? say.busy : say.button} onPress={remove} />
+          <Button disabled={busy} title={say.keep} onPress={close} />
+        </View>
+      }>
+      <ProblemText problem={problem} />
+    </BottomSheet>
   );
 }
 

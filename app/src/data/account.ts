@@ -1,10 +1,10 @@
 // Brings the network addresses that Supabase needs and React Native does not have.
 import 'expo';
-import { createClient, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, FunctionRegion, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
 import * as SafeStorage from 'expo-secure-store';
 import { SUPABASE_KEY, SUPABASE_URL } from '../../supabase-key';
 import type { text } from '../text';
-import { getSettings, saveSettings } from './settings';
+import { getSettings, saveSettings, type Settings } from './settings';
 
 export type Problem = keyof typeof text.account.problems;
 
@@ -79,13 +79,34 @@ export async function enterCode(email: string, code: string): Promise<Problem | 
 }
 
 /** Logs out on this phone only, also without internet. The memories stay on the phone until uploads work: then they leave it, and the app warns first when something is not uploaded. */
-export function logOut() {
-  saveSettings({ account: null });
+export const logOut = () => leave();
+
+function leave(change?: Partial<Settings>) {
+  saveSettings({ ...change, account: null });
   leaving = supabase()
     .auth.signOut({ scope: 'local' })
     // Without internet the server does not hear about it, but the keys are gone from the phone.
     .then(({ error }) => { if (error) console.warn('The server did not log out', error); })
     .catch(error => console.warn('Logging out did not finish', error));
+}
+
+/** Deletes the account for good, and starts the app from the beginning. The memories stay on the phone, as in logOut. */
+export async function deleteAccount(): Promise<Problem | undefined> {
+  try {
+    // Without a region it runs close to the user, which can be outside the EU.
+    const { error } = await supabase().functions.invoke('delete-account', { region: FunctionRegion.EuWest1, timeout: 30_000 });
+    if (error) {
+      console.warn('The account could not be deleted', error);
+      if (error.name === 'FunctionsFetchError') return 'offline';
+      // The login has ended, for example because the account was deleted on another phone.
+      if (error.context?.status === 401) await checkAccount();
+      return 'other';
+    }
+  } catch (error) {
+    console.warn('The account could not be deleted', error);
+    return 'other';
+  }
+  leave({ firstLaunchDone: false, firstLaunch: [] });
 }
 
 /** After the login has ended, for example because the account is gone, the app asks to log in again. Without internet nothing changes. */

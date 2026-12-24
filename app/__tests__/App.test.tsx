@@ -26,7 +26,8 @@ jest.mock('@supabase/supabase-js', () => {
     signOut: jest.fn(async (): Promise<object> => ({ error: null })),
     getSession: jest.fn(async (): Promise<object> => ({ data: { session: { user } }, error: null })),
   };
-  return { auth, createClient: () => ({ auth }) };
+  const functions = { invoke: jest.fn(async (): Promise<object> => ({ data: { deleted: true }, error: null })) };
+  return { auth, functions, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions }) };
 });
 jest.mock('@rnmapbox/maps', () => ({
   __esModule: true,
@@ -1786,6 +1787,54 @@ describe('the account', () => {
     expect(titles()[0]).toBe('Afterglobe');
     expect(getSettings().account?.email).toBe('again@example.com');
     expect(dots()).toBe(before);
+  });
+
+  test('deleting it asks first, and starts the app from the beginning', async () => {
+    const { invoke }: { invoke: jest.Mock } = require('@supabase/supabase-js').functions;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await open({});
+    const before = dots();
+    tap('Profile', 'Settings', 'Delete account');
+    tap('Keep my account');
+    expect(invoke).not.toHaveBeenCalled();
+    tap('Delete account');
+    invoke.mockResolvedValueOnce({ data: null, error: { name: 'FunctionsFetchError' } });
+    await press('Delete account');
+    expect(page()).toContain('There is no connection.');
+    expect(getSettings().account).not.toBeNull();
+    let answer = (_: object) => {};
+    invoke.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await press('Delete account');
+    // Nothing else can be tapped while it is deleted.
+    expect(button('Deleting…').props.disabled).toBe(true);
+    await press('Close');
+    expect(page()).toContain('Delete your account?');
+    answer({ data: { deleted: true }, error: null });
+    await wait();
+    expect(invoke).toHaveBeenLastCalledWith('delete-account', expect.objectContaining({ region: 'eu-west-1' }));
+    expect(titles()).toEqual(['See your photos where you took them']);
+    expect(getSettings()).toMatchObject({ account: null, firstLaunchDone: false });
+    // The memories are still on the phone for a new account.
+    tap('Log in');
+    await type('Email', 'fresh@example.com');
+    await press('Send code');
+    await type('6-digit code', '482913');
+    tap('Continue');
+    await wait();
+    expect(dots()).toBe(before);
+    warn.mockRestore();
+  });
+
+  test('an account that was deleted on another phone leads to the login', async () => {
+    const { invoke }: { invoke: jest.Mock } = require('@supabase/supabase-js').functions;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await open({});
+    tap('Profile', 'Settings', 'Delete account');
+    invoke.mockResolvedValueOnce({ data: null, error: { name: 'FunctionsHttpError', context: { status: 401 } } });
+    server.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    await press('Delete account');
+    expect(titles()).toEqual(['Log in']);
+    warn.mockRestore();
   });
 
   test('the user stays logged in, also without internet, until the login has ended', async () => {

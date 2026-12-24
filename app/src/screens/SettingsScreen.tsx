@@ -42,6 +42,9 @@ export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfilePar
         <Row title={words.credits} onPress={() => navigation.navigate('Credits')} />
         <Version />
       </Group>
+      <Group>
+        <Row danger title={text.account.delete.button} onPress={() => root.navigate('DeleteAccount')} />
+      </Group>
     </PushedScreen>
   );
 }

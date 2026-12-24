@@ -25,3 +25,7 @@ xcuserdata/
 # Personal and system files
 .DS_Store
 .claude/settings.local.json
+
+# Files that the Supabase tool makes
+supabase/.temp/
+supabase/.branches/
