@@ -16,6 +16,9 @@ export type RootParams = {
   Unplaced: undefined;
   /** The map, to choose where these are. */
   PlaceOnMap: { items: number[] };
+  /** A map with a circle. Without an id it adds an area. */
+  HiddenArea: { id?: number };
+  RemoveArea: { id: number };
   /** Everything from one town, or only `items`. With `choose`, the user is selecting from the start. */
   Place: { id: string; name: string; items?: number[]; choose?: boolean };
   /** See GlobeRestScreen. */

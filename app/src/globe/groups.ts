@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Point } from 'geojson';
-import type { Item } from '../data/library';
+import type { Dot, Item } from '../data/library';
 
 /** Groups that are closer than this on the screen become one. A kept picture is 61 wide. */
 export const GROUP_RADIUS = 56;
@@ -26,7 +26,7 @@ export type Shape = {
  * What the map needs. `cover` is one number that says how new a kept memory is, which one it is, and its town.
  * The largest one in a group is its newest memory, and that is the picture on the globe.
  */
-export function toShape(dots: Item[]): Shape {
+export function toShape(dots: Dot[]): Shape {
   const covers: Shape['covers'] = new Map();
   const features = dots.map(({ id, lat, lng, townId, town, takenAt, cover }): Feature<Point> => {
     let number = townNumbers.get(townId);
@@ -79,7 +79,7 @@ export function townOf({ properties }: Tapped) {
 }
 
 /** The newest photo, or null when no photo has a date. */
-export const newest = (dots: Item[]) => dots.reduce<Item | null>((best, dot) => ((dot.takenAt ?? 0) > (best?.takenAt ?? 0) ? dot : best), null);
+export const newest = (dots: Dot[]) => dots.reduce<Dot | null>((best, dot) => ((dot.takenAt ?? 0) > (best?.takenAt ?? 0) ? dot : best), null);
 
 /**
  * Mapbox has an open bug where a globe that is on the screen while the app starts stays blank, without an error

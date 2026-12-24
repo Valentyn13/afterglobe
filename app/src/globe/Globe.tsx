@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
-import type { Item } from '../data/library';
+import type { Dot } from '../data/library';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
@@ -18,7 +18,7 @@ export const MAP_STYLE = 'mapbox://styles/mapbox/dark-v11';
 type Place = { center: [lng: number, lat: number]; zoom: number };
 const WHOLE_GLOBE: Place = { center: [15, 50], zoom: 1 };
 /** Close enough to see the countries around a photo. */
-const near = ({ lng, lat }: Item, zoom = 2): Place => ({ center: [lng, lat], zoom });
+const near = ({ lng, lat }: Dot, zoom = 2): Place => ({ center: [lng, lat], zoom });
 /** Close enough to see where a new memory is. */
 const MEMORY_ZOOM = 5;
 
@@ -32,7 +32,7 @@ export const FLIGHT = 1400;
 const LOOK_AFTER = 3000;
 
 type Props = {
-  dots: Item[];
+  dots: Dot[];
   phonePhotos: boolean;
   offline: boolean;
   /** Mapbox requires its logo and the info button to be visible. This keeps them above the controls. */

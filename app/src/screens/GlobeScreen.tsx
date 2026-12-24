@@ -65,12 +65,12 @@ export function GlobeScreen() {
               <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
               <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
             </View>
-            {library.unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced)} count={library.unplaced} onPress={() => navigate('Unplaced')} />}
+            {library.unplaced.length > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced.length)} count={library.unplaced.length} onPress={() => navigate('Unplaced')} />}
           </View>
         )}
         {offline && <Notice icon="noInternet" {...text.noInternet} />}
         {failed && <Notice kind="error" {...words.mapFailed} />}
-        {placing && reading && <ProgressNotice title={words.placing} {...reading} />}
+        {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
         <AddedNotice />
         <LandingNotice />
       </View>
@@ -87,7 +87,7 @@ function Message({ library, otherwise }: { library: Library; otherwise: React.Re
   const { access, placing, checked, version } = photoStatus.use();
   const { examplePhotos, testDots, testMemories, selectedPhotosSeen, firstPhotos } = useSettings();
   const { offer } = useFirstPhotos();
-  const { dots, unplaced, periods } = library;
+  const { dots, unplaced: { length: unplaced }, periods, areas } = library;
   // The library follows photoStatus a moment later. Before that, it is too early to say that nothing was found.
   if (examplePhotos || testDots || testMemories || !checked || placing || library.version !== version) return otherwise;
 
@@ -101,9 +101,9 @@ function Message({ library, otherwise }: { library: Library; otherwise: React.Re
     );
   }
   if (!dots.length) {
-    // The first period is the last 2 weeks and everything after it.
+    // The first period is the last 2 weeks and everything after it. With hidden areas, "You took no photos" could be wrong.
     return (
-      <FloatingSheet icon="unplaced" title={text.noPlaces.title} body={text.noPlaces.body(unplaced, periods.length < 2, limited)}>
+      <FloatingSheet icon="unplaced" title={text.noPlaces.title} body={text.noPlaces.body(unplaced, periods.length < 2 && !areas.length, limited)}>
         {offer && <Button title={text.firstPhotos.addOffered[offer.period]} onPress={() => { addOffered(offer); }} />}
         <Button {...more} kind={offer ? 'quiet' : undefined} />
         {unplaced > 0 && <Button kind="quiet" title={text.noPlaces.place(unplaced)} onPress={() => navigate('Unplaced')} />}

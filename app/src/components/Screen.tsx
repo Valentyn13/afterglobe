@@ -25,7 +25,7 @@ export function TabScreen({ title, subtitle, children }: { title: string; subtit
 
 type PushedProps = { title: string; onBack: () => void; children?: ReactNode; /** The screen is inside a tab, so the tab bar covers its end. */ overTabBar?: boolean; footer?: ReactNode };
 
-type HeaderProps = { title: string; onBack: () => void; /** The button leaves a mode, not the screen. */ cancel?: boolean; end?: ReactNode };
+type HeaderProps = { title: string; onBack: () => void; /** The button leaves a mode, not the screen. "close" when there is nothing left to cancel. */ cancel?: boolean | 'close'; end?: ReactNode };
 
 /** A back button, a small title in the middle, and room for one more button. */
 export function Header({ title, onBack, cancel, end }: HeaderProps) {
@@ -35,7 +35,7 @@ export function Header({ title, onBack, cancel, end }: HeaderProps) {
   return (
     <View style={[styles.header, { marginTop: insets.top + TOP }]}>
       <View style={side}>
-        <RoundButton icon={cancel ? 'close' : 'back'} label={cancel ? text.cancel : text.back} onPress={onBack} />
+        <RoundButton icon={cancel ? 'close' : 'back'} label={cancel === 'close' ? text.close : cancel ? text.cancel : text.back} onPress={onBack} />
       </View>
       <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.headerTitle}>{title}</Txt>
       <View style={[side, styles.headerEnd]}>{end}</View>
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: margin.screen, minHeight: TOUCH },
   headerTitle: { flexShrink: 1, textAlign: 'center' },
   // The same on both sides, so the title is in the middle.
-  headerSide: { flex: 1, minWidth: TOUCH, alignItems: 'flex-start' },
+  headerSide: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: TOUCH, alignItems: 'flex-start' },
   headerFits: { flexBasis: 'auto', flexShrink: 0 },
   headerEnd: { alignItems: 'flex-end' },
   pushed: { flexGrow: 1, paddingHorizontal: margin.screen, paddingVertical: 20, gap: 22 },

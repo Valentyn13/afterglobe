@@ -6,6 +6,7 @@ import { TabBar } from '../components/TabBar';
 import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
+import { HiddenAreaScreen, HiddenAreasScreen, RemoveAreaSheet } from '../screens/HiddenAreaScreens';
 import { MemoriesScreen } from '../screens/MemoriesScreen';
 import { NewScreen } from '../screens/NewScreen';
 import { OlderPhotosSheet } from '../screens/OlderPhotosSheet';
@@ -13,7 +14,7 @@ import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { PhotoAccessScreen, WelcomeScreen } from '../screens/WelcomeScreen';
 import { PlaceOnMapScreen } from '../screens/PlaceOnMapScreen';
 import { PlaceScreen } from '../screens/PlaceScreen';
-import { AboutScreen, HelpScreen, HiddenAreasScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
+import { AboutScreen, HelpScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
 import { UnplacedScreen } from '../screens/UnplacedScreen';
 import { RemoveKeptSheet, ViewerScreen } from '../screens/ViewerScreen';
 import { YearMenuSheet } from '../screens/YearMenuSheet';
@@ -87,6 +88,8 @@ export function Navigation() {
             <Root.Screen name="PlaceOnMap" component={PlaceOnMapScreen} options={draggable} />
             <Root.Screen name="Place" component={PlaceScreen} />
             <Root.Screen name="Viewer" component={ViewerScreen} options={draggable} />
+            <Root.Screen name="HiddenArea" component={HiddenAreaScreen} options={draggable} />
+            <Root.Screen name="RemoveArea" component={RemoveAreaSheet} options={sheet} />
             <Root.Screen name="RemoveKept" component={RemoveKeptSheet} options={sheet} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />

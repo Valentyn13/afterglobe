@@ -1,10 +1,10 @@
-import type { Item } from '../src/data/library';
+import type { Dot } from '../src/data/library';
 import { dateOf, formatPeriod, lastSummer, lastYear } from '../src/data/dates';
 import { coverName, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from '../src/globe/groups';
 
 const DAY = 24 * 60 * 60 * 1000;
-const make = (id: number, facts: Partial<Item> = {}): Item => ({ id, phoneId: String(id), video: false, seconds: 0, lat: 0, lng: 0, townId: 'lviv', town: 'Lviv', takenAt: id * DAY, year: 1970, ...facts });
-const properties = (dots: Item[]) => toShape(dots).shape.features.map(feature => feature.properties!);
+const make = (id: number, facts: Partial<Dot> = {}): Dot => ({ id, phoneId: String(id), video: false, seconds: 0, lat: 0, lng: 0, townId: 'lviv', town: 'Lviv', takenAt: id * DAY, year: 1970, ...facts });
+const properties = (dots: Dot[]) => toShape(dots).shape.features.map(feature => feature.properties!);
 const tapped = (facts: Partial<Tapped['properties']>, coordinates = [0, 0]) => ({ type: 'Feature', properties: { kept: 0, cover: 0, ...facts }, geometry: { type: 'Point', coordinates } } as Tapped);
 
 test('the largest cover number belongs to the newest memory, and says its town', () => {

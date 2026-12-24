@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 import PhotoIndex from '../../modules/photo-index';
-import { database } from './database';
+import { areaAt, readAreas, type Area } from './areas';
+import { database, PLACE } from './database';
 import { dayOf, formatDay, formatMonths } from './dates';
+import { count, type Used } from './limits';
 import { onGlobe, photoStatus, type Range } from './photos';
 import { useSettings } from './settings';
 import { createStore } from './store';
@@ -13,17 +15,23 @@ export type Picture = ImageSourcePropType | { phoneId: string };
 /** From one town and one day. */
 export type NewGroup = { id: string; place: string; when: string; items: Item[] };
 export type KeptPlace = { id: string; place: string; when: string; kept: number; cover: Picture };
-/** One photo or video on the globe. */
+/** One photo or video. */
 export type Item = {
   id: number;
   /** Null when a kept memory is all that is left. */
   phoneId: string | null;
   video: boolean;
   seconds: number;
-  lat: number;
-  lng: number;
+  /** Null in Unplaced. */
+  lat: number | null;
+  lng: number | null;
+  /** Empty in Unplaced. */
   townId: string;
   town: string;
+  /** The user chose this place. */
+  byHand?: boolean;
+  /** The photo has a place of its own. */
+  located?: boolean;
   takenAt: number | null;
   year: number | null;
   /** Only for kept memories. */
@@ -32,6 +40,9 @@ export type Item = {
   photo?: Picture;
 };
 
+/** An item with a place. */
+export type Dot = Item & { lat: number; lng: number };
+
 /** Made-up photos start at this id, so they never mix with real ones. */
 export const MADE_UP = 2 ** 30;
 
@@ -39,83 +50,88 @@ export const MADE_UP = 2 ** 30;
 export const pictureOf = ({ cover, photo, phoneId }: Item): Picture => cover ?? photo ?? { phoneId: phoneId ?? '' };
 
 /** What the screens show. */
+/** Nothing from a hidden area is in here, except in `used`. */
 export type Library = {
   keptPhotos: number;
   keptVideos: number;
+  /** What counts for the limits: also memories in hidden areas. Never show it, because it says how many are hidden. */
+  used: Used;
   places: KeptPlace[];
   newCount: number;
   newGroups: NewGroup[];
-  unplaced: number;
-  hiddenAreas: number;
+  /** From new to old. */
+  unplaced: Item[];
+  areas: Area[];
   /** Phone photos first, then kept memories, each from new to old. */
-  dots: Item[];
+  dots: Dot[];
   /** The periods on the globe. */
   periods: Range[];
   /** Which version of photoStatus this shows. -1 before the database is read. */
   version: number;
 };
 
-const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, places: [], newCount: 0, newGroups: [], unplaced: 0, hiddenAreas: 0, dots: [], periods: [], version: -1 };
+const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos: 0 }, places: [], newCount: 0, newGroups: [], unplaced: [], areas: [], dots: [], periods: [], version: -1 };
 
 const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
 
-type Placed = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number; lng: number; town_id: string; town: string };
-type KeptRow = Placed & { preview: string };
-type PhoneRow = Placed & { is_new: number };
-type Area = { lat: number; lng: number; meters: number };
+type Row = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number };
+type KeptRow = Row & { preview: string };
+type PhoneRow = Row & { is_new: number };
+const COLUMNS = `id, phone_id, video, seconds, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located`;
 
 export async function readLibrary(): Promise<Library> {
   const { access, version } = photoStatus.get();
   const db = await database();
-  const allKept = await db.getAllAsync<KeptRow>(
-    `SELECT items.id, phone_id, video, seconds, taken_at, ${YEAR}, preview, coalesce(kept.lat, items.lat) AS lat, coalesce(kept.lng, items.lng) AS lng,
-      coalesce(kept.town_id, items.town_id) AS town_id, coalesce(kept.town, items.town) AS town
-    FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`,
-  );
-  const areas = await db.getAllAsync<Area>('SELECT lat, lng, meters FROM hidden_areas');
-  const shown = <Row extends Placed>(rows: Row[]) => (areas.length ? rows.filter(row => !areas.some(area => meters(area, row) <= area.meters)) : rows);
-  // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
-  const allowed = access !== 'none';
-  const phone = 'FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept)';
-  const placed = allowed ? shown(await db.getAllAsync<PhoneRow>(`SELECT id, phone_id, video, seconds, taken_at, ${YEAR}, lat, lng, town_id, town, is_new ${phone} AND lat IS NOT NULL ORDER BY taken_at DESC`)) : [];
-  const unplaced = allowed ? await db.getFirstAsync<{ count: number }>(`SELECT count(*) AS count ${phone} AND lat IS NULL`) : null;
-
-  const kept = shown(allKept);
-  const fresh = placed.filter(row => row.is_new);
-  const videos = allKept.filter(row => row.video).length;
+  const areas = await readAreas(db);
   const folder = PhotoIndex.previewFolder.replace(/\/$/, '');
-  const cover = (row: KeptRow) => ({ uri: `${folder}/${row.preview}` });
+  const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`)).map(row => ({ ...toItem(row), cover: { uri: `${folder}/${row.preview}` } }));
+  // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
+  const phone = access === 'none' ? [] : await db.getAllAsync<PhoneRow>(`SELECT ${COLUMNS}, is_new FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept) ORDER BY taken_at DESC`);
+
+  // From here on, nothing knows about the photos in hidden areas.
+  const shown = (item: Item): item is Dot => item.lat != null && !(areas.length && areaAt(areas, item as Dot));
+  const kept = allKept.flatMap(item => (shown(item) ? [item] : []));
+  const isNew = new Set(phone.flatMap(row => (row.is_new ? [row.id] : [])));
+  const all = phone.map(toItem);
+  const placed = all.filter(shown);
+  const fresh = placed.filter(({ id }) => isNew.has(id));
+  const { photos: keptPhotos, videos: keptVideos } = count(kept);
   return {
-    keptPhotos: allKept.length - videos,
-    keptVideos: videos,
-    places: group(kept, row => row.town_id).map(([id, rows]) => ({ id, place: rows[0].town, when: formatDates(rows.map(row => row.taken_at)), kept: rows.length, cover: cover(rows[0]) })),
+    keptPhotos,
+    keptVideos,
+    used: count(allKept),
+    places: group(kept, item => item.townId).map(([id, items]) => ({ id, place: items[0].town, when: formatDates(items.map(item => item.takenAt)), kept: items.length, cover: items[0].cover })),
     newCount: fresh.length,
-    newGroups: group(fresh, row => `${row.town_id} ${row.taken_at == null ? '' : dayOf(row.taken_at)}`).map(([id, rows]) => ({
+    newGroups: group(fresh, item => `${item.townId} ${item.takenAt == null ? '' : dayOf(item.takenAt)}`).map(([id, items]) => ({
       id,
-      place: rows[0].town,
-      when: text.new.from(rows.length, rows[0].taken_at == null ? text.dates.unknown : formatDay(rows[0].taken_at)),
-      items: rows.map(toItem),
+      place: items[0].town,
+      when: text.new.from(items.length, items[0].takenAt == null ? text.dates.unknown : formatDay(items[0].takenAt)),
+      items,
     })),
-    unplaced: unplaced?.count ?? 0,
-    hiddenAreas: areas.length,
-    dots: [...placed.map(toItem), ...kept.map(row => ({ ...toItem(row), cover: cover(row) }))],
+    unplaced: all.filter(item => item.lat == null),
+    areas,
+    dots: [...placed, ...kept],
     periods: await onGlobe(),
     version,
   };
 }
 
-const toItem = ({ id, phone_id, video, seconds, lat, lng, town_id, town, taken_at, year }: Placed): Item => ({ id, phoneId: phone_id, video: !!video, seconds, lat, lng, townId: town_id, town, takenAt: taken_at, year });
+const toItem = (row: Row): Item => ({
+  id: row.id,
+  phoneId: row.phone_id,
+  video: !!row.video,
+  seconds: row.seconds,
+  lat: row.lat,
+  lng: row.lng,
+  townId: row.town_id ?? '',
+  town: row.town ?? '',
+  byHand: !!row.by_hand,
+  located: !!row.located,
+  takenAt: row.taken_at,
+  year: row.year,
+});
 
-/** Exact enough for an area of a few kilometers. */
-function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const RADIANS = Math.PI / 180;
-  const north = (b.lat - a.lat) * RADIANS;
-  // The shorter way around, also when the 180th meridian is between them.
-  const east = (((b.lng - a.lng + 540) % 360) - 180) * RADIANS * Math.cos(a.lat * RADIANS);
-  return 6_371_000 * Math.hypot(north, east);
-}
-
-function group<T>(rows: T[], by: (row: T) => string) {
+export function group<T>(rows: T[], by: (row: T) => string) {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     const rowsOfGroup = groups.get(by(row));
@@ -168,10 +184,10 @@ export function useLibrary(): Library {
 
 /** These photos in this order, without the ones that are gone. */
 export function useItems(ids: number[]) {
-  const { dots } = useLibrary();
+  const { dots, unplaced } = useLibrary();
   return useMemo(() => {
     const wanted = new Set(ids);
-    const found = new Map(dots.flatMap(item => (wanted.has(item.id) ? [[item.id, item] as const] : [])));
+    const found = new Map([...dots, ...unplaced].flatMap(item => (wanted.has(item.id) ? [[item.id, item] as const] : [])));
     return ids.flatMap(id => found.get(id) ?? []);
-  }, [dots, ids]);
+  }, [dots, unplaced, ids]);
 }

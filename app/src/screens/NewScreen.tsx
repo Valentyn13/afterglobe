@@ -20,7 +20,7 @@ const GROUPS = 20;
 
 export function NewScreen() {
   const { navigate } = useNavigation();
-  const { newCount, newGroups, unplaced, version } = useLibrary();
+  const { newCount, newGroups, unplaced: { length: unplaced }, version } = useLibrary();
   const focused = useIsFocused();
   const [shown, setShown] = useState(GROUPS);
   useEffect(() => {

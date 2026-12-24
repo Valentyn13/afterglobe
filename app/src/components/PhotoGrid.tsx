@@ -4,7 +4,8 @@ import { formatDayAndTime } from '../data/dates';
 import { pictureOf, type Item } from '../data/library';
 import { tooLong } from '../data/limits';
 import { text } from '../text';
-import { margin } from '../theme/theme';
+import { colors, margin } from '../theme/theme';
+import { Press } from './Press';
 import { PhotoTile } from './PhotoTile';
 import { Txt } from './Txt';
 
@@ -13,8 +14,10 @@ const TITLE = 48;
 /** Tiles are about this wide. A phone gets three next to each other. */
 const TILE = 150;
 
-export type Section = { title?: string; items: Item[] };
-type Row = { key: string; title: string } | { key: string; items: Item[] };
+/** A button at the end of a title. */
+type TitleAction = { title: string; label: string; onPress: () => void };
+export type Section = { title?: string; action?: TitleAction; items: Item[] };
+type Row = { key: string; title: string; action?: TitleAction } | { key: string; items: Item[] };
 type OnItem = (item: Item) => void;
 
 type Props = {
@@ -22,6 +25,8 @@ type Props = {
   header?: ReactElement;
   /** The selected photos, while the user selects. */
   picked: ReadonlySet<number> | null;
+  /** Says which ones the user can't select. */
+  off?: (item: Item) => boolean;
   onPress: OnItem;
   onLongPress: OnItem;
   bottom: number;
@@ -31,17 +36,18 @@ type Props = {
 export const describe = ({ video, town, takenAt }: Item) => [video ? text.video : text.photo, town, takenAt != null && formatDayAndTime(takenAt)].filter(Boolean).join(', ');
 
 /** Photos in rows. It draws only the rows near the screen, so it works for thousands. */
-export function PhotoGrid({ sections, header, picked, onPress, onLongPress, bottom, ref }: Props) {
+export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, onLongPress, bottom, ref }: Props) {
   const { width, fontScale } = useWindowDimensions();
   const columns = Math.max(3, Math.floor((width - 2 * margin.screen) / TILE));
   const size = (width - 2 * margin.screen - (columns - 1) * GAP) / columns;
   const titleHeight = TITLE * Math.max(1, Math.min(fontScale, 1.6));
 
-  const { rows, tops } = useMemo(() => {
+  const first = header ? 1 : 0;
+  const { rows, tops, sticky } = useMemo(() => {
     const all: Row[] = [];
-    for (const { title, items } of sections) {
+    for (const { title, action, items } of sections) {
       if (!items.length) continue;
-      if (title) all.push({ key: title, title });
+      if (title) all.push({ key: title, title, action });
       for (let i = 0; i < items.length; i += columns) all.push({ key: String(items[i].id), items: items.slice(i, i + columns) });
     }
     let top = 0;
@@ -50,19 +56,26 @@ export function PhotoGrid({ sections, header, picked, onPress, onLongPress, bott
       top += 'title' in row ? titleHeight : size + GAP;
       return here;
     });
-    return { rows: all, tops: [...start, top] };
-  }, [sections, columns, size, titleHeight]);
+    // A day can fill many screens, so a title with a button stays at the top. The header of the list counts as one, too.
+    const stay = all.flatMap((row, i) => ('title' in row && row.action ? [i + first] : []));
+    return { rows: all, tops: [...start, top], sticky: stay };
+  }, [sections, columns, size, titleHeight, first]);
 
   const renderItem = useCallback(
     ({ item: row }: { item: Row }) =>
       'title' in row ? (
         <View style={[styles.title, { height: titleHeight }]}>
-          <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6}>{row.title}</Txt>
+          <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.titleText}>{row.title}</Txt>
+          {row.action && (
+            <Press accessibilityLabel={row.action.label} hitSlop={{ top: 14, bottom: 10, left: 12, right: 12 }} onPress={row.action.onPress}>
+              <Txt kind="subheadStrong" maxFontSizeMultiplier={1.6}>{row.action.title}</Txt>
+            </Press>
+          )}
         </View>
       ) : (
-        <Tiles items={row.items} picks={picked && row.items.map(({ id }) => (picked.has(id) ? '1' : '0')).join('')} size={size} onPress={onPress} onLongPress={onLongPress} />
+        <Tiles items={row.items} picks={picked && row.items.map(({ id }) => (picked.has(id) ? '1' : '0')).join('')} off={off} size={size} onPress={onPress} onLongPress={onLongPress} />
       ),
-    [picked, size, titleHeight, onPress, onLongPress],
+    [picked, off, size, titleHeight, onPress, onLongPress],
   );
   return (
     <FlatList
@@ -72,6 +85,7 @@ export function PhotoGrid({ sections, header, picked, onPress, onLongPress, bott
       keyExtractor={row => row.key}
       getItemLayout={(_, index) => ({ index, offset: tops[index], length: tops[index + 1] - tops[index] })}
       ListHeaderComponent={header}
+      stickyHeaderIndices={sticky}
       initialNumToRender={8}
       windowSize={7}
       contentContainerStyle={{ paddingBottom: bottom }}
@@ -80,7 +94,7 @@ export function PhotoGrid({ sections, header, picked, onPress, onLongPress, bott
 }
 
 /** `picks` has one digit for each photo, so a row is drawn again only when something in it changes. */
-const Tiles = memo(({ items, picks, size, onPress, onLongPress }: { items: Item[]; picks: string | null; size: number; onPress: OnItem; onLongPress: OnItem }) => {
+const Tiles = memo(({ items, picks, off, size, onPress, onLongPress }: { items: Item[]; picks: string | null; off: (item: Item) => boolean; size: number; onPress: OnItem; onLongPress: OnItem }) => {
   return (
     <View style={[styles.row, { height: size + GAP }]}>
       {items.map((item, i) => (
@@ -88,7 +102,7 @@ const Tiles = memo(({ items, picks, size, onPress, onLongPress }: { items: Item[
           key={item.id}
           photo={pictureOf(item)}
           label={describe(item)}
-          state={item.cover ? 'kept' : picks == null ? 'normal' : tooLong(item) ? 'off' : picks[i] === '1' ? 'selected' : 'empty'}
+          state={item.cover ? 'kept' : picks == null ? 'normal' : off(item) ? 'off' : picks[i] === '1' ? 'selected' : 'empty'}
           seconds={item.video ? item.seconds : undefined}
           previewOnly={!!item.cover && !item.phoneId && !item.photo}
           onPress={() => onPress(item)}
@@ -101,6 +115,7 @@ const Tiles = memo(({ items, picks, size, onPress, onLongPress }: { items: Item[
 });
 
 const styles = StyleSheet.create({
-  title: { justifyContent: 'flex-end', paddingBottom: 10, paddingHorizontal: margin.screen },
+  title: { backgroundColor: colors.background, flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingBottom: 10, paddingHorizontal: margin.screen },
+  titleText: { flex: 1 },
   row: { flexDirection: 'row', gap: GAP, paddingHorizontal: margin.screen },
 });

@@ -35,16 +35,16 @@ export function Notice({ kind = 'info', icon = 'alert', title, body, action }: N
   );
 }
 
-type ProgressProps = { title: string; done: number; total: number };
+type ProgressProps = { title: string; done: number; total: number; /** Without the numbers, because they count photos in hidden areas too. */ quiet?: boolean };
 
 /** "Placing your photos, 31 of 48" with a bar. */
-export function Progress({ title, done, total }: ProgressProps) {
+export function Progress({ title, done, total, quiet }: ProgressProps) {
   const value = text.globe.of(done, total);
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={`${title}, ${value}`} style={styles.progress}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={quiet ? title : `${title}, ${value}`} style={styles.progress}>
       <View style={styles.progressText}>
         <Txt kind="footnoteStrong">{title}</Txt>
-        <Txt kind="footnote" color="textSecondary">{value}</Txt>
+        {!quiet && <Txt kind="footnote" color="textSecondary">{value}</Txt>}
       </View>
       <View style={styles.track}>
         <View style={[styles.done, { width: `${total ? Math.min(100, (done / total) * 100) : 0}%` }]} />
