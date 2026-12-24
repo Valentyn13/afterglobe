@@ -1,23 +1,27 @@
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { colors } from '../theme/theme';
 import { Txt } from './Txt';
+import { usePictureRoom } from './usePictureRoom';
 
 const DESIGN = { width: 393, height: 852 };
 
 /**
  * The Earth picture on first-launch screens, with things on top of it. Positions are the ones in the
  * design. On other screen sizes everything keeps its distance to the bottom, where the text is.
+ * On a phone on its side the text is next to it, and `middle` is what stands in the middle of the picture.
  */
-export function Earth({ top = -70, children }: { top?: number; children?: ReactNode }) {
-  const { width, height } = useWindowDimensions();
+export function Earth({ top = -70, middle = 390, children }: { top?: number; middle?: number; children?: ReactNode }) {
+  const { width, height, sideways } = usePictureRoom();
   const scale = width / DESIGN.width;
+  // It grows from its middle.
+  const above = sideways ? height / 2 - DESIGN.height / 2 - (middle - DESIGN.height / 2) * scale : height - DESIGN.height + (DESIGN.height * (1 - scale)) / 2;
   return (
     <View
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={[styles.box, { left: (width - DESIGN.width) / 2, top: height - DESIGN.height + (DESIGN.height * (1 - scale)) / 2, transform: [{ scale }] }]}>
+      style={[styles.box, { left: (width - DESIGN.width) / 2, top: above, transform: [{ scale }] }]}>
       <Image source={require('../../assets/photos/globe-phone.jpg')} style={[styles.picture, { top }]} />
       {children}
     </View>

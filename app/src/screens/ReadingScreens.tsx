@@ -6,9 +6,10 @@ import { Group, Row } from '../components/Group';
 import { Header, PushedScreen, useHeaderSpace } from '../components/Screen';
 import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
+import { useRoom } from '../components/useRoom';
 import type { ProfileParams } from '../navigation/routes';
 import { text, type Part } from '../text';
-import { colors, margin, radius } from '../theme/theme';
+import { colors, radius } from '../theme/theme';
 
 type Props<Name extends keyof ProfileParams> = NativeStackScreenProps<ProfileParams, Name>;
 
@@ -56,6 +57,7 @@ function Reading({ title, parts, onBack, children }: { title: string; parts: Par
 export function LicensesScreen({ navigation }: Props<'Licenses'>) {
   const bottom = useTabBarSpace();
   const top = useHeaderSpace();
+  const { padding } = useRoom();
   const { packages } = readLicenses();
   return (
     <View style={styles.screen}>
@@ -68,7 +70,7 @@ export function LicensesScreen({ navigation }: Props<'Licenses'>) {
           </View>
         )}
         ListHeaderComponent={<Txt color="textSecondary" style={styles.note}>{text.credits.softwareNote}</Txt>}
-        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
+        contentContainerStyle={[padding, { paddingTop: top, paddingBottom: bottom }]}
       />
       <Header over title={text.credits.licenses} onBack={navigation.goBack} />
     </View>
@@ -78,6 +80,7 @@ export function LicensesScreen({ navigation }: Props<'Licenses'>) {
 export function LicenseScreen({ navigation, route }: Props<'License'>) {
   const bottom = useTabBarSpace();
   const top = useHeaderSpace();
+  const { padding } = useRoom();
   const { packages, texts } = readLicenses();
   const { name, license, text: id, url } = packages[route.params.index];
   // One text has 115,000 letters, so it is a list. The files end each line where a computer screen would, and have signs that only a computer needs.
@@ -95,7 +98,7 @@ export function LicenseScreen({ navigation, route }: Props<'License'>) {
             {url && <Button kind="quiet" title={text.credits.readOnline} onPress={() => { Linking.openURL(url).catch(console.warn); }} style={styles.online} />}
           </View>
         }
-        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
+        contentContainerStyle={[padding, { paddingTop: top, paddingBottom: bottom }]}
       />
       <Header over title={text.credits.license} onBack={navigation.goBack} />
     </View>
@@ -105,10 +108,10 @@ export function LicenseScreen({ navigation, route }: Props<'License'>) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   part: { gap: 6 },
-  note: { marginHorizontal: margin.screen, marginTop: 20, marginBottom: 14 },
-  line: { marginHorizontal: margin.screen, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.separator, overflow: 'hidden' },
+  note: { marginTop: 20, marginBottom: 14 },
+  line: { backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.separator, overflow: 'hidden' },
   first: { borderTopWidth: 0, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
   last: { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
-  paragraph: { marginHorizontal: margin.screen, marginBottom: 12 },
+  paragraph: { marginBottom: 12 },
   online: { marginTop: 12 },
 });

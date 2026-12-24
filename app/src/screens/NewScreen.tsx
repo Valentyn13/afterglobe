@@ -9,6 +9,7 @@ import { PhotoTile } from '../components/PhotoTile';
 import { Press } from '../components/Press';
 import { TabScreen } from '../components/Screen';
 import { Txt } from '../components/Txt';
+import { useRoom } from '../components/useRoom';
 import { pictureOf, useLibrary, type NewGroup } from '../data/library';
 import { seenNew } from '../data/photos';
 import { chooseFrom } from '../navigation/routes';
@@ -19,6 +20,7 @@ import { colors, radius } from '../theme/theme';
 const GROUPS = 20;
 
 export function NewScreen() {
+  const { sideways } = useRoom();
   const { navigate } = useNavigation();
   const { newCount, newGroups, unplaced: { length: unplaced }, version } = useLibrary();
   const focused = useIsFocused();
@@ -38,7 +40,7 @@ export function NewScreen() {
             </View>
             <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(group.place)} onPress={() => navigate('Place', chooseFrom(group))} />
           </View>
-          <GroupPhotos group={group} big={i === 0} />
+          <GroupPhotos group={group} big={i === 0 && !sideways} shown={sideways ? 5 : 3} />
         </View>
       ))}
       {newGroups.length > shown && <Button kind="quiet" title={text.new.showMore} onPress={() => setShown(shown + GROUPS)} style={styles.group} />}
@@ -57,26 +59,23 @@ export function NewScreen() {
   );
 }
 
-/** The last one also says how many are behind it. */
-const SHOWN = 3;
-
-/** One large photo and two small ones, or three small ones. The last one says how many more there are. */
-function GroupPhotos({ group, big }: { group: NewGroup; big: boolean }) {
+/** One large photo and two small ones, or a row of small ones. The last one also says how many more are behind it. */
+function GroupPhotos({ group, big, shown }: { group: NewGroup; big: boolean; shown: number }) {
   const { navigate } = useNavigation();
-  const more = group.items.length - SHOWN;
-  const [first, ...rest] = group.items.slice(0, SHOWN).map((item, i) => (
+  const more = group.items.length - shown;
+  const [first, ...rest] = group.items.slice(0, shown).map((item, i) => (
     <PhotoTile
       key={item.id}
       photo={pictureOf(item)}
       seconds={item.video ? item.seconds : undefined}
       large={big && i === 0}
       label={describe(item)}
-      more={i === SHOWN - 1 && more > 0 ? more : undefined}
-      onPress={() => (i === SHOWN - 1 && more > 0 ? navigate('Place', chooseFrom(group)) : navigate('Viewer', { ids: group.items.map(({ id }) => id), id: item.id }))}
+      more={i === shown - 1 && more > 0 ? more : undefined}
+      onPress={() => (i === shown - 1 && more > 0 ? navigate('Place', chooseFrom(group)) : navigate('Viewer', { ids: group.items.map(({ id }) => id), id: item.id }))}
       style={big && i === 0 ? styles.big : big ? styles.fill : styles.grow}
     />
   ));
-  return <View style={styles.photos}>{first}{big ? <View style={styles.column}>{rest}</View> : rest}{!big && rest.length < 2 && <View style={{ flex: 2 - rest.length }} />}</View>;
+  return <View style={styles.photos}>{first}{big ? <View style={styles.column}>{rest}</View> : rest}{!big && rest.length < shown - 1 && <View style={{ flex: shown - 1 - rest.length }} />}</View>;
 }
 
 const styles = StyleSheet.create({

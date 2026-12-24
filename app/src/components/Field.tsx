@@ -21,6 +21,8 @@ export function Field({ label, icon, ref, children, style, ...rest }: Props) {
         cursorColor={colors.white}
         keyboardAppearance="dark"
         underlineColorAndroid="transparent"
+        // On its side, an Android phone would cover the whole app with its own field.
+        disableFullscreenUI
         style={styles.input}
       />
       {children}

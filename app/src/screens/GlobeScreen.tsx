@@ -1,7 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
-import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Fade } from '../components/Fade';
 import { Notice, ProgressNotice } from '../components/Messages';
@@ -10,8 +9,9 @@ import { Pill } from '../components/Pill';
 import { RoundButton } from '../components/RoundButton';
 import { TOP } from '../components/Screen';
 import { FloatingSheet } from '../components/Sheet';
-import { useTabBarSpace } from '../components/TabBar';
+import { PhoneInsets, useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
+import { useRoom, WIDEST } from '../components/useRoom';
 import { pictureOf, useLibrary, type Library } from '../data/library';
 import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
@@ -23,7 +23,7 @@ import { ChangedNotice, Landing, LandingNotice } from '../globe/Landing';
 import { globeView } from '../globe/view';
 import { chooseFrom } from '../navigation/routes';
 import { text } from '../text';
-import { colors, margin, radius, TOUCH } from '../theme/theme';
+import { colors, radius, TOUCH } from '../theme/theme';
 
 const words = text.globe;
 /** Between the first message and the edges of the screen. */
@@ -31,7 +31,10 @@ const EDGE = 8;
 const warn = (error: unknown) => console.warn(error);
 
 export function GlobeScreen() {
-  const insets = useSafeAreaInsets();
+  const { insets, sides, sideways, height } = useRoom();
+  // On an iPhone, the map leaves room for the camera by itself.
+  const phone = useContext(PhoneInsets);
+  const marks = Platform.OS === 'ios' ? { left: sides.left - phone.left, right: sides.right - phone.right } : sides;
   const { rule } = useFirstPhotos();
   const aboveTabs = useTabBarSpace() - 10;
   const bottom = rule ? EDGE : aboveTabs;
@@ -54,12 +57,12 @@ export function GlobeScreen() {
     <View style={styles.screen}>
       {/* Reading the database takes a moment, and only then it is known where the globe opens. */}
       {library.version >= 0 && (
-        <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={open} onBlank={leave} />
+        <Globe bottom={bottom + controls + 10} sides={marks} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={open} onBlank={leave} />
       )}
       <Landing />
       {/* The names on the map must not mix with the title. */}
-      <Fade stops={look === 'color' ? [[0, 0.94], [0.65, 0.84], [1, 0]] : [[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
-      <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
+      <Fade stops={look === 'color' ? [[0, 0.94], [0.65, 0.84], [1, 0]] : [[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + (sideways ? 66 : 90) }]} />
+      <View pointerEvents="box-none" style={[styles.top, sides, { top: insets.top + TOP }]}>
         {/* The design shows only the progress while the first photos appear. */}
         {!(rule && placing) && (
           <View pointerEvents="box-none" style={styles.header}>
@@ -70,14 +73,16 @@ export function GlobeScreen() {
             {library.unplaced.length > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced.length)} count={library.unplaced.length} onPress={() => navigate('Unplaced')} />}
           </View>
         )}
-        {offline && <Notice icon="noInternet" {...text.noInternet} />}
-        {failed && <Notice kind="error" {...words.mapFailed} />}
-        {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
-        <AddedNotice />
-        <LandingNotice />
-        <ChangedNotice />
+        <View pointerEvents="box-none" style={styles.notices}>
+          {offline && <Notice icon="noInternet" {...text.noInternet} />}
+          {failed && <Notice kind="error" {...words.mapFailed} />}
+          {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
+          <AddedNotice />
+          <LandingNotice />
+          <ChangedNotice />
+        </View>
       </View>
-      <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }, rule && styles.atEdge]}>
+      <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, rule ? { left: Math.max(EDGE, phone.left), right: Math.max(EDGE, phone.right) } : sides, { bottom, maxHeight: height - insets.top - TOP - bottom }]}>
         {rule ? <RuleSheet /> : <Message library={library} otherwise={<Controls library={library} />} />}
       </View>
     </View>
@@ -128,9 +133,10 @@ function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
   const { navigate } = useNavigation();
   const { showPhonePhotos } = useSettings();
   const { year } = globeView.use();
+  const { sideways } = useRoom();
   const limited = photoStatus.use().access === 'limited';
   return (
-    <>
+    <View pointerEvents="box-none" style={[styles.all, sideways && styles.allSideways]}>
       <View pointerEvents="box-none" style={styles.pills}>
         <Pill
           icon={showPhonePhotos ? 'eye' : 'eyeOff'}
@@ -147,7 +153,7 @@ function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
         )}
       </View>
       {newest && (
-        <View style={styles.newCard}>
+        <View style={[styles.newCard, sideways && styles.newCardSideways]}>
           <PhotoImage photo={pictureOf(newest.items[0])} style={styles.newPhoto} />
           <View style={styles.newText}>
             <Txt kind="headline">{words.newIn(newest.place)}</Txt>
@@ -156,7 +162,7 @@ function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
           <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(newest.place)} onPress={() => navigate('Place', chooseFrom(newest))} />
         </View>
       )}
-    </>
+    </View>
   );
 }
 
@@ -173,11 +179,14 @@ export function GlobeRestScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   shade: { top: 0 },
-  top: { position: 'absolute', left: margin.screen, right: margin.screen, gap: 12 },
+  top: { position: 'absolute', gap: 12 },
+  notices: { maxWidth: WIDEST, gap: 12 },
   header: { minHeight: TOUCH, paddingLeft: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   names: { flex: 1, marginTop: -2 },
-  controls: { position: 'absolute', left: margin.screen, right: margin.screen, gap: 12 },
-  atEdge: { left: EDGE, right: EDGE },
+  controls: { position: 'absolute' },
+  all: { gap: 12 },
+  // Next to each other. On a small phone the card goes below the buttons.
+  allSideways: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   // With large text the last button moves to a second line.
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   newCard: {
@@ -191,6 +200,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  newCardSideways: { flexGrow: 1, flexBasis: 280, maxWidth: 380, minHeight: 64, paddingVertical: 6 },
   newPhoto: { width: 52, height: 52, borderRadius: 14 },
   newText: { flex: 1 },
 });

@@ -5,13 +5,14 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Notice, Progress } from '../components/Messages';
 import { PhotoImage } from '../components/PhotoImage';
-import { PlacePicker, STREETS, UnderMap, type Picker } from '../components/PlacePicker';
+import { PlacePicker, STREETS, UnderMap, useBesideMap, type Picker } from '../components/PlacePicker';
 import { Press } from '../components/Press';
 import { Header, useHeaderSpace } from '../components/Screen';
 import { Count } from '../components/RoundButton';
 import { SideBySide } from '../components/Sheet';
 import { Txt } from '../components/Txt';
 import { isMadeUp, useKeep } from '../components/useKeep';
+import { useRoom } from '../components/useRoom';
 import { areaAt, type Area, type Place } from '../data/areas';
 import { dayOf } from '../data/dates';
 import { pictureOf, refreshLibrary, useItems, useLibrary, type Item } from '../data/library';
@@ -36,7 +37,9 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const items = useItems(route.params.items);
   const { dots, areas } = useLibrary();
   const picker = useRef<Picker>(null);
-  const top = useHeaderSpace();
+  const headerSpace = useHeaderSpace();
+  const { insets } = useRoom();
+  const { sideways, layout, panel } = useBesideMap();
   const [first] = useState<Item | undefined>(items[0]);
   const placing = first?.lat == null;
   const suggestions = useMemo(() => (placing ? suggest(items, dots) : []), [placing, items, dots]);
@@ -49,6 +52,9 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const [moved, setMoved] = useState(false);
   const [moving, setMoving] = useState(false);
   const [searching, setSearching] = useState(false);
+  // On its side, the phone has room for the keyboard and the towns, and for nothing else.
+  const onlySearch = sideways && searching;
+  const top = onlySearch ? insets.top : headerSpace;
   const [state, setState] = useState<'choosing' | 'saving' | 'failed'>('choosing');
   const [done, setDone] = useState<Done | null>(null);
 
@@ -91,7 +97,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const picture = items[0] ?? first;
   const n = done?.items.length ?? items.length;
   return (
-    <View style={styles.screen}>
+    <View style={layout}>
       <PlacePicker
         ref={picker}
         top={top}
@@ -112,9 +118,10 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
         </View>
       </PlacePicker>
       {searching ? null : done ? (
-        <UnderMap><AfterPlacing done={done} /></UnderMap>
+        <UnderMap top={top}><AfterPlacing done={done} /></UnderMap>
       ) : (
         <UnderMap
+          top={top}
           buttons={
             <>
               <Button title={words.button[placing ? 'place' : 'move'](items.length)} disabled={state === 'saving' || !items.length || !at || moving || madeUp} onPress={() => { if (at) save(at); }} />
@@ -139,7 +146,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
           )}
         </UnderMap>
       )}
-      <Header over title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} />
+      {!onlySearch && <Header over title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} right={sideways ? panel : 0} />}
     </View>
   );
 }
@@ -217,7 +224,6 @@ const Says = ({ title, body }: { title: string; body: string }) => (
 const STEM = 14;
 const POINT = 8;
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   // The middle of the point is the middle of the map.
   pin: { position: 'absolute', bottom: -POINT / 2, width: PIN, alignItems: 'center' },
   picture: { width: PIN, height: PIN, borderRadius: 14, borderWidth: 2.5, borderColor: colors.white, overflow: 'hidden', backgroundColor: colors.surfaceRaised },

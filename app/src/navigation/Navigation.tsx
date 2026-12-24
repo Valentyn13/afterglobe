@@ -2,7 +2,7 @@ import { DarkTheme, NavigationContainer, type InitialState, type NavigationState
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { TabBar } from '../components/TabBar';
+import { BesideTabBar, TabBar } from '../components/TabBar';
 import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
@@ -49,10 +49,12 @@ function ProfileStack() {
 
 const renderTabBar = (props: React.ComponentProps<typeof TabBar>) => <TabBar {...props} />;
 
+const besideTabBar = ({ children }: { children: React.ReactElement }) => <BesideTabBar>{children}</BesideTabBar>;
+
 function TabScreens() {
   // Tabs that are not visible stay attached. The globe takes time to load, so it must not start again.
   return (
-    <Tabs.Navigator detachInactiveScreens={false} backBehavior="initialRoute" tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
+    <Tabs.Navigator detachInactiveScreens={false} backBehavior="initialRoute" tabBar={renderTabBar} screenLayout={besideTabBar} screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="Globe" component={GlobeScreen} />
       <Tabs.Screen name="New" component={NewScreen} />
       <Tabs.Screen name="Memories" component={MemoriesScreen} />

@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle } from 'react';
 import { View } from 'react-native';
 
 /** What the tests can change and check about the pretend map. */
-export const map = { center: null as number[] | null, zoom: 2, asked: [] as number[], flights: [] as { centerCoordinate: number[]; zoomLevel: number }[], leaves: [] as object[] };
+export const map = { center: null as number[] | null, zoom: 2, asked: [] as number[], flights: [] as { centerCoordinate?: number[]; zoomLevel?: number; padding?: Record<string, number> }[], leaves: [] as object[] };
 
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 const Host = (name: string) => name as unknown as React.ComponentType<Props>;
@@ -17,7 +17,8 @@ export const Camera = forwardRef(({ defaultSettings }: { defaultSettings: { cent
   useImperativeHandle(ref, () => ({
     setCamera: (stop: (typeof map.flights)[number]) => {
       map.flights.push(stop);
-      map.asked = stop.centerCoordinate;
+      // When the user turns the phone, only the middle of the screen moves, not the globe.
+      map.asked = stop.centerCoordinate ?? map.asked;
     },
   }));
   return <View />;

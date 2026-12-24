@@ -1,7 +1,7 @@
 import { StackActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import { AnswerPhoto, AnswerRow } from '../components/Answer';
 import { Earth, EarthDot, EarthPhoto } from '../components/Earth';
 import { Fade } from '../components/Fade';
@@ -9,6 +9,8 @@ import { OnboardingHeader, PicturePage, QuestionPage } from '../components/First
 import { Icon } from '../components/Icon';
 import { PhotoTile } from '../components/PhotoTile';
 import { Txt } from '../components/Txt';
+import { usePictureRoom } from '../components/usePictureRoom';
+import { useRoom } from '../components/useRoom';
 import { getSettings, saveSettings, useSettings, type Answers } from '../data/settings';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -61,6 +63,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
   const { step } = route.params;
   const { answers } = useSettings();
   const miss = answers.miss ?? 'beach';
+  const { sideways, height } = useRoom();
   const next = () => {
     // A second quick tap must not open the next step twice.
     if (!navigation.isFocused()) return;
@@ -82,7 +85,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
     case 2:
       return (
         <QuestionPage {...question(answers.miss)} title={words.miss.title} body={words.miss.body}>
-          <Pairs grow style={styles.places}>
+          <Pairs grow style={sideways ? styles.placesSideways : styles.places}>
             {list(words.miss.answers).map(([id, title]) => (
               <AnswerPhoto key={id} title={title} photo={PLACES[id]} selected={answers.miss === id} onPress={() => save(id === answers.miss ? {} : { miss: id, keep: undefined })} />
             ))}
@@ -133,7 +136,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
           title={words.keep.title}
           body={words.keep.body}
           button={{ title: words.keep.button, kind: 'kept', onPress: next, disabled: answers.keep == null }}>
-          <Pairs style={styles.toKeep}>
+          <Pairs style={sideways ? { ...styles.toKeepSideways, maxWidth: height - 100 } : styles.toKeep}>
             {TO_KEEP[miss].map((photo, i) => (
               <PhotoTile key={i} photo={photo} label={words.keep.photo(i + 1)} state={answers.keep === i ? 'kept' : 'normal'} onPress={() => save({ keep: i })} style={styles.keepTile} />
             ))}
@@ -166,7 +169,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
           title={words.older.title}
           body={words.older.body}
           picture={
-            <Earth top={LOW}>
+            <Earth top={LOW} middle={LOW + 80}>
               <Fade stops={[[0, 1], [0.12, 0.15], [1, 0.55]]} style={styles.lowFade} />
             </Earth>
           }>
@@ -177,8 +180,9 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
 }
 
 function Rows<Id extends string>({ answers, selected, onSelect }: { answers: Record<Id, string>; selected?: Id; onSelect: (id: Id) => void }) {
+  const { sideways } = useRoom();
   return (
-    <View accessibilityRole="radiogroup" style={styles.rows}>
+    <View accessibilityRole="radiogroup" style={[styles.rows, sideways && styles.rowsSideways]}>
       {list(answers).map(([id, title]) => (
         <AnswerRow key={id} title={title} selected={id === selected} onPress={() => onSelect(id)} />
       ))}
@@ -187,7 +191,7 @@ function Rows<Id extends string>({ answers, selected, onSelect }: { answers: Rec
 }
 
 /** Four things in two rows. */
-function Pairs({ children, style, grow }: { children: ReactNode[]; style: { gap: number }; grow?: boolean }) {
+function Pairs({ children, style, grow }: { children: ReactNode[]; style: ViewStyle & { gap: number }; grow?: boolean }) {
   const row = [styles.pair, grow && styles.grow, { gap: style.gap }];
   return (
     <View style={style}>
@@ -198,18 +202,26 @@ function Pairs({ children, style, grow }: { children: ReactNode[]; style: { gap:
 }
 
 function TramPicture() {
-  const { height } = useWindowDimensions();
+  const { height, sideways } = usePictureRoom();
   return (
     <>
-      <Image source={require('../../assets/photos/lisbon-tram-bloom.jpg')} resizeMode="cover" style={[styles.top, { height: height * 0.82 }]} />
+      <Image source={require('../../assets/photos/lisbon-tram-bloom.jpg')} resizeMode="cover" style={[styles.top, { height: sideways ? height : height * 0.82 }]} />
       <Fade stops={[[0, 0.72], [1, 0]]} style={styles.statusFade} />
-      <Fade stops={[[0, 0], [0.42, 0.94], [0.6, 1], [1, 1]]} style={[styles.toBottom, { top: height * 0.446 }]} />
+      {!sideways && <Fade stops={[[0, 0], [0.42, 0.94], [0.6, 1], [1, 1]]} style={[styles.toBottom, { top: height * 0.446 }]} />}
     </>
   );
 }
 
 function TopPicture({ photo }: { photo: ImageSourcePropType }) {
-  const { height } = useWindowDimensions();
+  const { height, sideways } = usePictureRoom();
+  if (sideways) {
+    return (
+      <>
+        <Image source={photo} resizeMode="cover" style={[styles.top, { height }]} />
+        <Fade stops={[[0, 0.6], [0.25, 0.3], [0.6, 0.86], [1, 1]]} style={styles.all} />
+      </>
+    );
+  }
   const size = Math.max(160, height - 522);
   return (
     <>
@@ -251,9 +263,12 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row' },
   // As tall as in the design where there is room, and lower on small phones.
   places: { flexGrow: 1, minHeight: 330, maxHeight: 435, marginTop: 22, gap: 11 },
+  placesSideways: { flexGrow: 1, minHeight: 250, gap: 11 },
+  toKeepSideways: { width: '100%', alignSelf: 'center', gap: 7 },
   toKeep: { marginTop: 24, gap: 7 },
   keepTile: { flex: 1 },
   rows: { marginTop: 24, gap: 10 },
+  rowsSideways: { marginTop: 0 },
   reply: { marginTop: 26, gap: 6 },
   example: { marginBottom: 8 },
   where: {
@@ -274,6 +289,7 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', top: 0, width: '100%' },
   statusFade: { top: 0, height: 150 },
   toBottom: { bottom: 0 },
+  all: { top: 0, bottom: 0 },
   photoEnd: { height: 162 },
   lowFade: { top: LOW, bottom: 0 },
   glow: {

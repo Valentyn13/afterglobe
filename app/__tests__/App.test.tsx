@@ -1,4 +1,4 @@
-import { AppState, Linking } from 'react-native';
+import { AppState, FlatList, Linking, StyleSheet } from 'react-native';
 import renderer, { act, type ReactTestInstance } from 'react-test-renderer';
 import Mapbox from '@rnmapbox/maps';
 import App from '../App';
@@ -7,7 +7,9 @@ import { removeArea, saveArea } from '../src/data/placing';
 import type { TestPhone } from '../testing/phone';
 import { formatMonths, lastSummer } from '../src/data/dates';
 import { text } from '../src/text';
+import { colors } from '../src/theme/theme';
 import { map } from '../testing/map';
+import { LYING, screen, UPRIGHT } from '../testing/screen';
 
 // The real key file is not in Git, so the tests must not need it.
 jest.mock('../mapbox-key', () => ({ MAPBOX_KEY: 'pk.test' }), { virtual: true });
@@ -20,7 +22,7 @@ jest.mock('expo-network', () => {
   const network = { isConnected: true, isInternetReachable: true };
   return { network, useNetworkState: () => ({ ...network }) };
 });
-jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('react-native-safe-area-context', () => require('../testing/screen').safeArea);
 jest.mock('expo-sqlite/kv-store', () => {
   const saved = new Map<string, string>();
   return { __esModule: true, default: { getItemSync: (key: string) => saved.get(key) ?? null, setItemSync: (key: string, value: string) => saved.set(key, value) } };
@@ -859,7 +861,7 @@ describe('the globe', () => {
       expect(() => tap('Place 300 here')).toThrow('turned off');
       type('Search for a town', 'sao pau');
       await tapAnd('São Paulo, Brazil');
-      expect(map.flights.pop()!.centerCoordinate[1]).toBeCloseTo(-23.55, 1);
+      expect(map.flights.pop()!.centerCoordinate![1]).toBeCloseTo(-23.55, 1);
       await drag(-23.55, -46.63);
       expect(titles()).toContain('São Paulo');
       // While the map moves, the name on the screen is not the place in the middle.
@@ -948,7 +950,7 @@ describe('the globe', () => {
       expect((await rows()).map(row => row.my_town)).toEqual(['Rome', 'Rome', 'Rome']);
       expect(titles()).toEqual(['Afterglobe']);
       expect(page()).toContain('3 moved to Rome');
-      expect(map.flights.pop()!.centerCoordinate[1]).toBeCloseTo(41.9);
+      expect(map.flights.pop()!.centerCoordinate![1]).toBeCloseTo(41.9);
     });
 
     test('a photo placed or moved into a hidden area disappears, says so, and can come back', async () => {
@@ -1282,5 +1284,115 @@ describe('the globe', () => {
     expect(dots()).toBe(20_500);
     act(() => saveSettings({ testDots: false, testMemories: false }));
     expect(dots()).toBe(1);
+  });
+});
+
+describe('a phone on its side', () => {
+  const turn = (shape: typeof LYING) => act(() => screen.turn(shape));
+  afterEach(() => turn(UPRIGHT));
+  const styleOf = (item: ReactTestInstance) => StyleSheet.flatten(item.props.style);
+  const lists = () => app.root.findAllByType(FlatList);
+  const tabBar = () => app.root.findAll(item => (item.type as unknown) === 'View' && item.props.accessibilityRole === 'tablist').map(styleOf).find(({ backgroundColor }) => backgroundColor === colors.tabBar)!;
+  /** Where the list was told to go. */
+  const follow = (list: ReactTestInstance) => jest.spyOn(list.instance, 'scrollToOffset');
+  const see = (list: ReactTestInstance, row: number) => act(() => list.props.onViewableItemsChanged({ viewableItems: [{ item: list.props.data[row] }] }));
+
+  test('the tab bar stands at the left, and everything in a tab is next to it', async () => {
+    await open({ examplePhotos: true });
+    expect(tabBar()).toMatchObject({ flexDirection: 'row' });
+    turn(LYING);
+    const { width, flexDirection } = tabBar();
+    expect(flexDirection).toBeUndefined();
+    const logo = app.root.find(item => (item.type as unknown) === 'MapView').props.logoPosition;
+    // The map of an iPhone adds the room for the camera by itself.
+    expect(logo.left + LYING.insets.left).toBeGreaterThan(LYING.insets.left + (width as number));
+    tap('Memories');
+    const { paddingLeft, paddingRight } = StyleSheet.flatten(lists()[0].props.renderItem({ item: [], index: 0 }).props.style);
+    expect(paddingLeft).toBeGreaterThan(LYING.insets.left + (width as number));
+    expect(paddingRight).toBeGreaterThan(LYING.insets.right);
+  });
+
+  test('the globe keeps its place, and only its middle moves', async () => {
+    await open({ examplePhotos: true });
+    const [flights, asked] = [map.flights.length, map.asked];
+    turn(LYING);
+    const turns = map.flights.slice(flights) as { padding?: { paddingLeft: number }; centerCoordinate?: number[]; zoomLevel?: number }[];
+    expect(turns).toHaveLength(1);
+    expect(turns[0].padding!.paddingLeft).toBeGreaterThan(LYING.insets.left);
+    expect(turns[0].centerCoordinate ?? asked).toEqual(asked);
+    expect(turns[0].zoomLevel).toBeUndefined();
+  });
+
+  test('the photo on the screen stays', async () => {
+    await open({ examplePhotos: true });
+    tap('Memories', 'Lisbon8 kept, May to June 2025', 'Photo, Lisbon, …');
+    const pages = lists().pop()!;
+    act(() => pages.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: UPRIGHT.frame.width * 3, y: 0 } } }));
+    const to = follow(pages);
+    turn(LYING);
+    expect(to).toHaveBeenLastCalledWith({ offset: LYING.frame.width * 3, animated: false });
+    turn(UPRIGHT);
+    expect(to).toHaveBeenLastCalledWith({ offset: UPRIGHT.frame.width * 3, animated: false });
+  });
+
+  test('a list of photos has more next to each other, and stays at the same one', async () => {
+    await open({ testDots: true, testMemories: true });
+    tap('Memories', 'Dates');
+    const list = lists().pop()!;
+    const first = (row: { items?: { id: number }[] }) => row.items?.[0].id;
+    const before = list.props.data.length;
+    const row = 40;
+    const id = first(list.props.data[row]) ?? first(list.props.data[row + 1]);
+    see(list, first(list.props.data[row]) ? row : row + 1);
+    const to = follow(list);
+    turn(LYING);
+    expect(list.props.data.length).toBeLessThan(before);
+    const index = list.props.data.findIndex((other: { items?: { id: number }[] }) => other.items?.some(item => item.id === id));
+    expect(to).toHaveBeenLastCalledWith({ offset: list.props.getItemLayout(null, index).offset, animated: false });
+    expect(index).toBeLessThan(row);
+  });
+
+  test('places are in pairs, and none is missing', async () => {
+    await open({ testMemories: true });
+    tap('Memories');
+    const all = lists().pop()!.props.data.flat();
+    turn(LYING);
+    const { data } = lists().pop()!.props;
+    expect(data).toHaveLength(Math.ceil(all.length / 2));
+    expect(data.flat()).toEqual(all);
+  });
+
+  test('a list that was not scrolled stays at its start', async () => {
+    await open({ testMemories: true });
+    tap('Memories');
+    const list = lists().pop()!;
+    see(list, 0);
+    const to = follow(list);
+    turn(LYING);
+    expect(to).toHaveBeenLastCalledWith({ offset: 0, animated: false });
+  });
+
+  test('turning while placing a photo keeps the map and the chosen place', async () => {
+    phone.add(Date.now(), { lat: undefined, lng: undefined });
+    await open({});
+    tap('Unplaced, …', 'Photo, …', 'Place on the map');
+    await dragTo(48.86, 2.35);
+    const mapBefore = app.root.findAll(item => (item.type as unknown) === 'MapView').pop();
+    turn(LYING);
+    expect(app.root.findAll(item => (item.type as unknown) === 'MapView').pop()).toBe(mapBefore);
+    expect(titles()).toContain('Paris');
+    tap('Place here');
+  });
+
+  test('the first launch works, and turning keeps the answers', async () => {
+    await open({ firstLaunchDone: false });
+    turn(LYING);
+    tap('Get started', 'Continue', 'A beach', 'Continue', 'My family');
+    turn(UPRIGHT);
+    tap('Continue', 'Continue', 'I can’t remember');
+    turn(LYING);
+    tap('Continue', 'Example photo 1', 'Keep this one', 'Continue', 'Last year', 'Continue', 'Continue');
+    await wait();
+    expect(getSettings()).toMatchObject({ firstLaunchDone: true, answers: { miss: 'beach', who: 'family', keep: 0, older: 'year' } });
   });
 });
