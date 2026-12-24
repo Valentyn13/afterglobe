@@ -185,7 +185,7 @@ function Controls({ library: { newGroups: [newest], trips } }: { library: Librar
           onPress={() => saveSettings({ showPhonePhotos: !showPhonePhotos })}
         />
         <Pill
-          icon={trip ? 'trip' : year == null ? 'filter' : 'calendar'}
+          icon={trip || year == null ? 'filter' : 'calendar'}
           title={trip?.name ?? (year == null ? words.filter : String(year))}
           accessibilityLabel={trip ? words.onlyTrip(trip.name) : year == null ? words.filterLabel : words.onlyYear(year)}
           onPress={() => navigate('Filter')}

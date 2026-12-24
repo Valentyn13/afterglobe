@@ -103,7 +103,7 @@ export function TripScreen({ navigation, route }: NativeStackScreenProps<RootPar
   );
   const placed = items.length > unplaced;
   const buttons = picked ? (
-    <Button title={text.trips.pick.button} accessibilityLabel={text.trips.pick.label} disabled={!chosen.length} onPress={() => navigation.navigate('ChooseTrip', { items: chosen.map(item => item.id) })} />
+    <Button title={words.pick.choose} accessibilityLabel={words.pick.label} disabled={!chosen.length} onPress={() => navigation.navigate('ChooseTrip', { items: chosen.map(item => item.id) })} />
   ) : (active || placed) && (
     <SideBySide>
       {active && <Button kind="quiet" title={words.end.button} onPress={() => navigation.navigate('EndTrip', { id })} style={styles.half} />}

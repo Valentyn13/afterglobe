@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { AnswerRow } from '../components/Answer';
 import { Button } from '../components/Button';
 import { Calendar } from '../components/Calendar';
@@ -57,6 +57,11 @@ export function EditTripSheet({ navigation, route }: Props<'EditTrip'>) {
     }
     setSaving(false);
   };
+  const open = (which: 'from' | 'until') => {
+    // The days need the room that the keyboard takes.
+    Keyboard.dismiss();
+    setPicking(picking === which ? null : which);
+  };
   const day = (time: number) => capital(formatDay(time));
   const choose = ({ from: first, until: last }: { from: number; until: number }) => {
     setProblem(null);
@@ -79,8 +84,8 @@ export function EditTripSheet({ navigation, route }: Props<'EditTrip'>) {
       footer={<Button title={before ? say.save : other ? say.endAndStart : until == null ? say.start : say.add} disabled={saving} onPress={save} />}>
       <Field label={say.name} placeholder={before?.name ?? say.example} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
       <Group>
-        <Row title={say.first} value={from == null ? say.now : day(from)} onPress={() => setPicking(picking === 'from' ? null : 'from')} />
-        <Row title={say.last} value={until == null ? say.notYet : day(until - 1)} onPress={() => setPicking(picking === 'until' ? null : 'until')} />
+        <Row title={say.first} value={from == null ? say.now : day(from)} onPress={() => open('from')} />
+        <Row title={say.last} value={until == null ? say.notYet : day(until - 1)} onPress={() => open('until')} />
       </Group>
       {picking && (
         <View style={styles.days}>

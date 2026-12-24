@@ -169,3 +169,14 @@ test('the dates of a trip', () => {
   expect(says(at(2025, 11, 28), at(2026, 0, 4))).toBe('28 December 2025 to 3 January 2026');
   expect(says(at(2026, 4, 10, 9), at(2026, 4, 10, 9))).toBe('10 May');
 });
+
+test('an update from the version without trips keeps everything', async () => {
+  const old = await sqlite.openDatabaseAsync('afterglobe.db');
+  for (const version of app.VERSIONS.slice(0, 2)) await old.execAsync(version);
+  await old.execAsync(`
+    INSERT INTO items (id, phone_id, video, taken_at, width, height, seconds, lat, lng, unreadable, is_new, my_lat, my_lng) VALUES (7, NULL, 0, ${NOW - DAY}, 1, 1, 0, 1, 2, 0, 0, 3, 4);
+    INSERT INTO kept (item_id, kept_at, preview) VALUES (7, 1, 'seven.jpg');
+    PRAGMA user_version = 2`);
+  await start('Italy', NOW - 2 * DAY);
+  expect(await app.readLibrary()).toMatchObject({ keptPhotos: 1, dots: [{ id: 7, lat: 3, lng: 4, byHand: true }], trips: [{ kept: 1, items: [{ id: 7 }] }] });
+});

@@ -231,6 +231,7 @@ export const text = {
       title: (n: number) => (n > 1 ? `Which trip for these ${n.toLocaleString('en')}?` : 'Which trip?'),
       none: 'No trip',
       button: 'Trip',
+      choose: 'Choose a trip',
       label: 'Choose a trip for these',
       noTrip: 'No trip',
       viewer: (name?: string) => (name ? `Trip: ${name}. Change it` : 'In no trip. Choose one'),
