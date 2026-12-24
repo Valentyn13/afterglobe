@@ -7,7 +7,7 @@ import { useSettings } from '../data/settings';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
-import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, GROUPING, isWide, looksBlank, nearest, newest, PICTURE, toShape, townOf, type Tapped } from './groups';
+import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, isWide, looksBlank, nearest, newest, PICTURE, toShape, townOf, viewsOf, type Tapped } from './groups';
 import { LOOKS } from './looks';
 import { useCovers } from './useCovers';
 import { globeView } from './view';
@@ -46,7 +46,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
   const { year, goTo } = globeView.use();
   const map = useRef<MapView>(null);
   const camera = useRef<Camera>(null);
-  const source = useRef<ShapeSource>(null);
+  const sources = useRef<Record<string, ShapeSource | null>>({});
   const touched = useRef(false);
 
   const shown = useMemo(() => dots.filter(dot => (phonePhotos || dot.cover) && (year == null || dot.year === year)), [dots, phonePhotos, year]);
@@ -78,7 +78,8 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
     fly(to);
   }, [dots, goTo, target.first, fly]);
 
-  const { look, grouping } = useSettings();
+  const { look, grouping, splitting } = useSettings();
+  const views = viewsOf(grouping, splitting);
   const styleURL = LOOKS[look];
   const { ready, plain, noFont, events } = useMapStart(offline, styleURL);
 
@@ -98,23 +99,24 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
     return () => clearTimeout(timer);
   }, [ready, checks, target, onBlank]);
 
-  const open = async ({ features, coordinates }: Parameters<NonNullable<ComponentProps<typeof ShapeSource>['onPress']>>[0]) => {
+  const open = async ({ features, coordinates }: Parameters<NonNullable<ComponentProps<typeof ShapeSource>['onPress']>>[0], view: string) => {
+    const source = sources.current[view];
     const tapped = nearest(features as Tapped[], coordinates);
     if (!tapped) return;
     const zoom = (await map.current?.getZoom()) ?? 0;
     if (isWide(tapped, zoom)) {
-      const splits = await source.current?.getClusterExpansionZoom(tapped).catch(() => null);
+      const splits = await source?.getClusterExpansionZoom(tapped).catch(() => null);
       return fly({ center: tapped.geometry.coordinates as Place['center'], zoom: Math.max(splits ?? 0, zoom + 1) + 0.2 });
     }
     const { point_count: count, id } = tapped.properties;
-    const items: number[] = count ? await idsOf(source.current, tapped, count) : [id!];
+    const items: number[] = count ? await idsOf(source, tapped, count) : [id!];
     onOpen({ ...townOf(tapped), items });
   };
 
   /** Makes the pictures for the groups on the screen. */
   const showCovers = async () => {
     if (!covers.size) return;
-    const visible = await map.current?.queryRenderedFeaturesInRect([], KEPT, [`kept-${grouping}`]).catch(() => null);
+    const visible = await map.current?.queryRenderedFeaturesInRect([], KEPT, views.map(({ id }) => `kept-${id}`)).catch(() => null);
     await load((visible?.features ?? []).map(({ properties }) => coverName(properties!.cover)));
   };
 
@@ -139,15 +141,17 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
         <Atmosphere style={SKY} />
         <Images images={COUNTS} />
         {batches.map((batch, i) => <Images key={i} images={batch} />)}
-        {/* The map can't change this distance later, so each one has its own source and layers. */}
-        <ShapeSource key={grouping} ref={source} id={`photos-${grouping}`} shape={shape} cluster clusterRadius={GROUPING[grouping]} clusterProperties={GROUP_PROPERTIES} hitbox={HITBOX} onPress={open}>
-          <CircleLayer id={`phone-${grouping}`} filter={PHONE} style={PHONE_STYLE} />
-          <CircleLayer id={`kept-${grouping}`} filter={KEPT} style={WAITING_STYLE} />
-          <SymbolLayer id={`phoneCounts-${grouping}`} filter={PHONE_GROUP} style={{ ...PHONE_COUNT_STYLE, ...writing }} />
-          <SymbolLayer id={`covers-${grouping}`} filter={KEPT} style={COVER_STYLE} />
-          <SymbolLayer id={`names-${grouping}`} filter={covers.size ? KEPT : PHONE_GROUP} style={{ ...(covers.size ? names.kept : names.phone), ...writing }} />
-          <SymbolLayer id={`keptCounts-${grouping}`} filter={KEPT} style={{ ...KEPT_COUNT_STYLE, ...writing }} />
-        </ShapeSource>
+        {/* The map can't change the distance later, so each one has its own source and layers. */}
+        {views.map(({ id, distance, zooms }) => (
+          <ShapeSource key={id} ref={source => { sources.current[id] = source; }} id={`photos-${id}`} shape={shape} cluster clusterRadius={distance} clusterProperties={GROUP_PROPERTIES} hitbox={HITBOX} onPress={event => open(event, id)}>
+            <CircleLayer id={`phone-${id}`} {...zooms} filter={PHONE} style={PHONE_STYLE} />
+            <CircleLayer id={`kept-${id}`} {...zooms} filter={KEPT} style={WAITING_STYLE} />
+            <SymbolLayer id={`phoneCounts-${id}`} {...zooms} filter={PHONE_GROUP} style={{ ...PHONE_COUNT_STYLE, ...writing }} />
+            <SymbolLayer id={`covers-${id}`} {...zooms} filter={KEPT} style={COVER_STYLE} />
+            <SymbolLayer id={`names-${id}`} {...zooms} filter={covers.size ? KEPT : PHONE_GROUP} style={{ ...(covers.size ? names.kept : names.phone), ...writing }} />
+            <SymbolLayer id={`keptCounts-${id}`} {...zooms} filter={KEPT} style={{ ...KEPT_COUNT_STYLE, ...writing }} />
+          </ShapeSource>
+        ))}
       </MapView>
       {Platform.OS === 'ios' && !ready && <Nudge />}
     </View>

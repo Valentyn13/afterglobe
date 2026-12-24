@@ -186,9 +186,10 @@ export const text = {
     used: (used: number, limit: number) => `${used} of ${limit}`,
     look: { title: 'Globe view', names: { dark: 'Dark', night: 'Night', color: 'Color' } },
     grouping: {
-      title: 'Join photos into groups',
-      body: 'When you zoom out, photos that are close together become one group. “Late” keeps them apart longer.',
-      names: { early: 'Early', normal: 'Normal', late: 'Late', latest: 'Latest' },
+      title: 'Photo groups',
+      body: 'Photos that are close together show as one group. Choose when they join and when they split.',
+      join: { title: 'Join when zooming out', names: { early: 'Early', normal: 'Normal', late: 'Late', latest: 'Latest' } },
+      split: { title: 'Split when zooming in', names: { late: 'Late', normal: 'Normal', early: 'Early', earliest: 'Earliest' } },
     },
     hiddenCount: 'Memories in hidden areas are not in these numbers, but they count for the limit too.',
     settings: 'Settings',

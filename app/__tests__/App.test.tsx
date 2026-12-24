@@ -75,7 +75,9 @@ const tap = (...names: string[]) => names.forEach(name => {
   if (disabled) throw new Error(`"${name}" is turned off`);
   act(() => { onPress(); jest.runAllTimers(); });
 });
-const source = () => app.root.find(item => (item.type as unknown) === 'ShapeSource');
+/** The globe has one for the far view and one for the closer view, with the same photos. */
+const sources = () => app.root.findAll(item => (item.type as unknown) === 'ShapeSource');
+const source = () => sources()[0];
 const dots = () => source().props.shape.features.length;
 /** Everything written on the screen. */
 const page = () => app.root.findAll(item => (item.type as unknown) === 'Text').map(words).join('\n');
@@ -244,7 +246,7 @@ describe('the globe', () => {
     expect(view().styleURL).toBeUndefined();
     expect(JSON.parse(view().styleJSON).layers).toHaveLength(1);
     // Waiting for the font would also hide the dots.
-    const numbers = () => app.root.find(item => (item.type as unknown) === 'SymbolLayer' && item.props.id.startsWith('phoneCounts')).props.style.visibility;
+    const numbers = () => app.root.findAll(item => (item.type as unknown) === 'SymbolLayer' && item.props.id.startsWith('phoneCounts'))[0].props.style.visibility;
     expect(numbers()).toBe('none');
     expect(dots()).toBe(1);
     Object.assign(network, { isConnected: true, isInternetReachable: true });
@@ -1165,19 +1167,25 @@ describe('the globe', () => {
       act(() => saveSettings({ look: 'dark' }));
     });
 
-    test('how soon photos become one group is chosen in Profile and stays after a restart', async () => {
+    test('when photos join and split is chosen in Profile, and stays after a restart', async () => {
+      const distances = () => sources().map(item => item.props.clusterRadius);
       phone.add(Date.now());
-      await open({ grouping: 'late' });
-      expect(source().props.clusterRadius).toBe(28);
-      tap('Profile', 'Early');
-      expect(source().props.clusterRadius).toBe(56);
-      tap('Latest', 'Globe');
+      await open({ grouping: 'late', splitting: 'early' });
+      expect(distances()).toEqual([28, 18]);
+      tap('Profile', 'Join when zooming out: Early');
+      expect(distances()).toEqual([56, 18]);
+      tap('Split when zooming in: Late');
+      expect(distances()).toEqual([56, 40]);
+      // Coming closer never joins groups again.
+      tap('Join when zooming out: Latest');
+      expect(distances()).toEqual([18, 36]);
+      tap('Split when zooming in: Earliest', 'Globe');
       act(() => app.unmount());
       act(() => { app = renderer.create(<App />); });
       await wait();
-      expect(source().props.clusterRadius).toBe(18);
-      expect(dots()).toBe(1);
-      act(() => saveSettings({ grouping: 'late' }));
+      expect(distances()).toEqual([18, 10]);
+      expect(sources().map(item => item.props.shape.features.length)).toEqual([1, 1]);
+      act(() => saveSettings({ grouping: 'late', splitting: 'early' }));
     });
 
     test('the switch in Settings and the button on the globe are one setting', async () => {

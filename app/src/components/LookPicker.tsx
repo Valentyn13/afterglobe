@@ -1,6 +1,5 @@
 import { StyleSheet, View } from 'react-native';
 import { saveSettings, useSettings } from '../data/settings';
-import { GROUPING, type Grouping } from '../globe/groups';
 import { LOOKS, type Look } from '../globe/looks';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
@@ -37,18 +36,26 @@ export function LookPicker() {
   );
 }
 
-/** How soon photos become one group when the user zooms out. */
+const optionsOf = <Id extends string>(names: Record<Id, string>) => (Object.keys(names) as Id[]).map(id => ({ id, title: names[id] }));
+
+/** When photos join into groups, and when groups split again. */
 export function GroupingPicker() {
-  const { grouping } = useSettings();
-  const { title, body, names } = text.profile.grouping;
-  const options = (Object.keys(GROUPING) as Grouping[]).map(id => ({ id, title: names[id] }));
+  const { grouping, splitting } = useSettings();
+  const { title, body, join, split } = text.profile.grouping;
   return (
     <Card style={styles.card}>
       <View style={styles.words}>
         <Txt accessibilityRole="header" kind="headline">{title}</Txt>
         <Txt kind="footnote" color="textSecondary">{body}</Txt>
       </View>
-      <Segments options={options} selected={grouping} onSelect={id => saveSettings({ grouping: id })} />
+      <View style={styles.choice}>
+        <Txt kind="subhead">{join.title}</Txt>
+        <Segments label={join.title} options={optionsOf(join.names)} selected={grouping} onSelect={id => saveSettings({ grouping: id })} />
+      </View>
+      <View style={styles.choice}>
+        <Txt kind="subhead">{split.title}</Txt>
+        <Segments label={split.title} options={optionsOf(split.names)} selected={splitting} onSelect={id => saveSettings({ splitting: id })} />
+      </View>
     </Card>
   );
 }
@@ -76,6 +83,7 @@ const PAINT: Record<Look, { sea: string; land: string; ice: string }> = {
 const styles = StyleSheet.create({
   card: { padding: 16, paddingTop: 14, gap: 12 },
   words: { gap: 4 },
+  choice: { gap: 8 },
   row: { flexDirection: 'row' },
   option: { flex: 1, alignItems: 'center', gap: 6 },
   ring: { padding: 4, borderRadius: radius.round, borderWidth: 2, borderColor: 'transparent' },
