@@ -2,10 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft v7, focused on one feature: Living Globe, now with Trips |
+| **Status** | Draft v8, focused on one feature: Living Globe, with Trips and a plan for the backend |
 | **Date** | 24 December 2026 |
 | **Platforms** | iOS 16.4 or later and Android 11 or later, built with React Native. A view-only web version follows. |
 | **Name** | "Afterglobe" is a working title. A quick search found no app with this exact name, but no trademark check has been done. |
+
+**Changed from v7:** The backend is chosen, and photos and data are stored in the EU (section 7). Keeping a photo uploads it by itself. The app's owner and their friends test the app before the public launch. The web version will also be for sharing, and both come later (sections 4.11 and 10). [BACKEND.md](BACKEND.md) says how the backend works.
 
 **Changed from v6:** Trips are added (section 4.12). The user starts a trip, and everything they take during it belongs to that trip. The filter on the globe shows one year or one trip.
 
@@ -125,6 +127,8 @@ Photos the user does not choose stay on the phone. They are not deleted, and the
 
 ### 4.7 Uploading
 
+Keeping a photo or video uploads it by itself. There is no separate sync button. Nothing else from the phone's library is uploaded.
+
 | State | What the user sees |
 |---|---|
 | Waiting | On the globe straight away, with a small "waiting" icon |
@@ -198,6 +202,7 @@ The user logs in on a computer and sees their globe on a big screen.
 - It is view-only at first. Keeping, moving and removing memories happens in the app.
 - A memory appears after its upload is finished.
 - It is private and needs a login. Hidden areas are hidden here too.
+- Later, users can also share from here. How sharing works is not decided yet (section 12). Until then, only the user sees their globe.
 - If the account has no kept memories, the page explains how to add them from the phone.
 - Some browsers cannot show iPhone's HEIC photos, so our servers also make a copy that every browser can open.
 
@@ -323,6 +328,7 @@ A map of someone's photos can show where they live and who they spend time with.
 - The user can hide an area, such as home, from the globe. It is hidden in trips too.
 - The name and days of a trip leave the phone only when something in it is kept.
 - Uploaded files and locations are encrypted when sent and when stored.
+- Everything is stored in the EU: accounts and data at Supabase, photo and video files at Cloudflare. [BACKEND.md](BACKEND.md) has the details.
 
 ## 8. Platform limits that shape the product
 
@@ -351,10 +357,12 @@ Afterglobe's difference is **choice**: the user lights up the globe with the mom
 |---|---|
 | **Technical trial** | Read locations from photos and videos on real iOS and Android phones. Test globe speed with a large library. Test how long it takes to reduce a 4K video on an older phone, and how much battery it uses. |
 | **First version** | The mobile app: sections 4.1 to 4.10, and Trips in section 4.12 |
-| **Web version** | Section 4.11, once uploads from the app work reliably |
-| **Decide next** | Use feedback from the first version to choose what comes after it |
+| **Beta** | The app's owner and their friends use the first version |
+| **Public launch** | The first version for everyone, after the beta |
+| **Web version and sharing** | Section 4.11, later, once uploads from the app work reliably |
+| **Decide next** | Use feedback from the beta and the first version to choose what comes after it |
 
-**Not in scope:** trip films, starting trips automatically, sharing a trip, recognising what is in a photo, location notifications, social feed, shared globes, photo editing, uploading from the web.
+**Not in scope:** trip films, starting trips automatically, recognising what is in a photo, location notifications, social feed, photo editing, uploading from the web. Sharing a trip or a globe is not in the first version. It comes later, with the web version.
 
 ## 11. How to measure success
 
@@ -377,8 +385,9 @@ These targets are starting assumptions, not benchmarks. Adjust them after the fi
 2. **Should web users be able to manage memories, not only view them?** Suggestion: decide after the first web version.
 3. **Should the app notice a trip by itself and offer to start it?** Suggestion: not in the first version. Many photos have no location, so it would often be wrong.
 4. **Do the suggested details of Trips feel right in use?** These are one trip at a time, one trip per photo, the date taken as the rule, and the question after 2 weeks. Suggestion: try them on a real trip first.
+5. **How does sharing on the web work?** What can be shared, and who can open it? BACKEND.md, section 12, has a first suggestion. Decide before building it.
 
-**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers. The user starts a trip, and all new photos and videos belong to it. They show on the globe as usual, and the user can choose to see only one trip.
+**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers. The user starts a trip, and all new photos and videos belong to it. They show on the globe as usual, and the user can choose to see only one trip. Keeping a photo or video uploads it by itself. Accounts and data are at Supabase and files at Cloudflare, both in the EU. The app's owner and their friends test first, then comes the public launch. The web version and sharing are built later.
 
 ## Sources
 
