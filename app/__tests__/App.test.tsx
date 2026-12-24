@@ -26,6 +26,11 @@ jest.mock('expo-sqlite/kv-store', () => {
 
 jest.mock('expo-asset', () => ({ Asset: { fromModule: () => ({ downloadAsync: async () => ({ localUri: 'file:///example.jpg' }) }) } }));
 jest.mock('expo-sqlite', () => require('../testing/sqlite'));
+jest.mock('expo', () => ({ useEvent: (_player: object, _name: string, first: object) => first, useEventListener: () => {} }));
+jest.mock('expo-video', () => {
+  const player = { playing: true, duration: 20, addListener: () => ({ remove() {} }), play: jest.fn(), pause: jest.fn(), replay: jest.fn() };
+  return { useVideoPlayer: (uri: string, setup: (made: object) => void) => { setup(player); return { ...player, uri }; }, VideoView: 'VideoView' };
+});
 jest.mock('../modules/photo-index', () => {
   const phone = new (require('../testing/phone').TestPhone)();
   return { __esModule: true, phone, default: phone.module };
@@ -56,8 +61,10 @@ const open = async (settings: Parameters<typeof saveSettings>[0]) => {
 afterEach(() => act(() => app.unmount()));
 
 const words = (item: ReactTestInstance | string): string => (typeof item === 'string' ? item : item.children.map(words).join(''));
+/** With "…" at the end, the start of the name is enough. */
 const button = (name: string) => {
-  const found = app.root.findAll(item => typeof item.props.onPress === 'function' && !!item.props.accessibilityRole && (item.props.accessibilityLabel ?? words(item)) === name);
+  const isIt = (label: string) => (name.endsWith('…') ? label.startsWith(name.slice(0, -1)) : label === name);
+  const found = app.root.findAll(item => typeof item.props.onPress === 'function' && !!item.props.accessibilityRole && isIt(item.props.accessibilityLabel ?? words(item)));
   if (!found.length) throw new Error(`No button "${name}"`);
   return found[found.length - 1];
 };
@@ -104,13 +111,14 @@ test('every screen opens from where the user looks for it, and Back returns', as
   };
   visit(['Add older photos'], 'Add older photos', ['Close']);
   visit(['All years'], 'Show photos from', ['Close']);
-  visit(['Unplaced, 6 photos have no location'], 'Unplaced', []);
-  visit(['Place on the map'], 'Place on the map', ['Back', 'Back']);
-  visit(['Choose in Lviv'], 'Choose photos', ['Back']);
-  visit(['New, 20 new items', 'Choose in Lviv'], 'Choose photos', ['Back']);
-  visit(['6 photos have no locationPlace them on the map'], 'Unplaced', ['Back']);
+  visit(['Unplaced, 6 photos have no location'], 'Unplaced', ['Back']);
+  visit(['Choose in Lviv'], 'Choose photos', ['Cancel']);
+  visit(['New, 20 new items', 'Choose in Lviv'], 'Choose photos', ['Cancel']);
+  visit(['6 photos have no locationPlace them on the map to keep them'], 'Unplaced', ['Back']);
   visit(['Memories', 'Lisbon8 kept, May to June 2025'], 'Lisbon', []);
-  visit(['Photo'], 'Photo', ['Back', 'Back', 'Profile']);
+  tap('Photo, Lisbon, …');
+  expect(titles().filter(title => title === 'Lisbon')).toHaveLength(2);
+  tap('Back', 'Back', 'Profile');
   visit(['Hidden areas, 1'], 'Hidden areas', ['Back']);
   visit(['Help and support'], 'Help and support', ['Back']);
   visit(['Settings', 'Hidden areas, 1'], 'Hidden areas', ['Back']);
@@ -280,11 +288,11 @@ describe('the globe', () => {
     expect(titles()).toEqual(['Afterglobe']);
     map.leaves = [{ properties: { id } }];
     await press({ point_count: 1, kept: 0, cover: 0, townMin: town, townMax: town });
-    expect(titles()).toHaveLength(3);
+    expect(titles()).toEqual(['Afterglobe', 'Kraków']);
     tap('Back');
     map.zoom = 12;
     await press({ point_count: 9, kept: 0, cover: 0, townMin: town, townMax: town + 1 });
-    expect(titles()).toHaveLength(3);
+    expect(titles()).toHaveLength(2);
   });
 
   test('pictures are made only for memories on the screen, once, and each batch stays as it was', async () => {
@@ -524,6 +532,206 @@ describe('the globe', () => {
       await wait();
       expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
       expect(dots()).toBe(2);
+    });
+  });
+
+  describe('keeping', () => {
+    const now = new Date();
+    const at = (minutes: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0).getTime() - DAY + minutes * 60_000;
+    const label = (kind: string, minutes: number, town = 'Lviv') => `${kind}, ${town}, Yesterday, 00:${String(minutes).padStart(2, '0')}…`;
+    const kept = async () => (await (await database()).getAllAsync<{ phone_id: string | null }>('SELECT phone_id FROM kept JOIN items ON id = item_id ORDER BY phone_id')).map(row => row.phone_id);
+    const hold = (name: string) => act(() => { button(name).props.onLongPress(); });
+    /** Opens everything from the first town on the map. */
+    const openTown = async () => {
+      const [dot] = source().props.shape.features;
+      map.leaves = source().props.shape.features.map((one: { properties: object }) => ({ properties: one.properties }));
+      map.zoom = 12;
+      await act(() => source().props.onPress({ features: [{ type: 'Feature', properties: { ...dot.properties, point_count: 3, townMin: dot.properties.town, townMax: dot.properties.town }, geometry: dot.geometry }], coordinates: { longitude: 24, latitude: 49 } }));
+      await wait();
+    };
+    /** Three photos were there before, and three came since the last visit. */
+    const takeNew = async () => {
+      phone.add(at(1));
+      await open({});
+      const ids = [phone.add(at(5)), phone.add(at(6)), phone.add(at(7))];
+      await act(checkPhotos);
+      await wait();
+      return ids;
+    };
+    beforeEach(() => {
+      phone.full = false;
+      phone.previews.clear();
+      globeView.set({ landing: null });
+    });
+
+    test('from New: choose, keep, and the globe flies to them. They stay after a restart', async () => {
+      const ids = await takeNew();
+      tap('New, 3 new items', 'Choose in Lviv');
+      expect(() => tap('Keep')).toThrow('turned off');
+      tap('Select all');
+      expect(titles()).toContain('3 selected');
+      tap(label('Photo', 5));
+      map.flights = [];
+      tap('Keep 2');
+      await wait();
+      expect(await kept()).toEqual([ids[1], ids[2]]);
+      expect(titles()).not.toContain('Kept memories');
+      expect(page()).toContain('2 kept in Lviv');
+      expect(map.flights[map.flights.length - 1]).toMatchObject({ centerCoordinate: [24.03, 49.84], zoomLevel: 5 });
+      await wait();
+      expect(page()).not.toContain('2 kept in Lviv');
+      act(() => app.unmount());
+      await open({});
+      expect(source().props.shape.features.filter((dot: { properties: { kept: number } }) => dot.properties.kept)).toHaveLength(2);
+      tap('Memories');
+      expect(page()).toContain('2 kept');
+    });
+
+    test('New shows 20 groups at a time', async () => {
+      phone.add(at(1));
+      await open({});
+      for (let day = 0; day < 25; day++) phone.add(at(1) - day * DAY);
+      await act(checkPhotos);
+      await wait();
+      tap('New, 25 new items');
+      const groups = () => titles().filter(title => title === 'Lviv').length;
+      expect(groups()).toBe(20);
+      tap('Show more');
+      expect(groups()).toBe(25);
+      expect(() => button('Show more')).toThrow();
+    });
+
+    test('a failed copy keeps nothing, says so, and Try again works', async () => {
+      const [id] = await takeNew();
+      tap('New, 3 new items', 'Choose in Lviv', label('Photo', 5));
+      phone.full = true;
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      tap('Keep 1');
+      await wait();
+      expect(await kept()).toEqual([]);
+      expect(page()).toContain('This could not be kept');
+      expect(titles()).toContain('1 selected');
+      phone.full = false;
+      tap('Try again');
+      await wait();
+      expect(await kept()).toEqual([id]);
+      expect(page()).toContain('1 kept in Lviv');
+    });
+
+    test('in a place: hold to select, a long video says why not, and kept ones come first', async () => {
+      const ids = [phone.add(at(1)), phone.add(at(2), { video: true, seconds: 84 }), phone.add(at(3), { video: true, seconds: 20 })];
+      await open({});
+      await openTown();
+      expect(titles()).toContain('Lviv');
+      expect(page()).toContain('3 photos and videos');
+      hold(label('Photo', 1));
+      expect(titles()).toContain('1 selected');
+      tap(label('Video', 2));
+      expect(page()).toContain('This video is 1:24 long\nYou can keep videos of up to 1 minute.');
+      expect(titles()).toContain('1 selected');
+      tap('Select all');
+      expect(titles()).toContain('2 selected');
+      tap('Keep 2');
+      await wait();
+      expect(await kept()).toEqual([ids[0], ids[2]]);
+      expect(page()).toContain('3 photos and videos, 2 kept');
+      expect(titles().slice(-3)).toEqual(['Lviv', 'Kept memories', 'On your phone']);
+      // Only the long video is left, and it can't be selected.
+      expect(() => button('Select')).toThrow();
+    });
+
+    test('over the limit: it says how many still fit, and selects them', async () => {
+      const before = Array.from({ length: 498 }, (_, i) => phone.add(at(1) - i * 1000, { lat: 41.9, lng: 12.49 }));
+      phone.batchSize = 500;
+      await open({});
+      await (await database()).execAsync("INSERT INTO kept (item_id, kept_at, preview) SELECT id, 1, 'a.jpg' FROM items");
+      const ids = [phone.add(at(5)), phone.add(at(6)), phone.add(at(7))];
+      await act(checkPhotos);
+      await wait();
+      tap('New, 3 new items', 'Choose in Lviv', 'Select all');
+      expect(page()).toContain('You can keep 2 more photos');
+      expect(() => tap('Keep 3')).toThrow('turned off');
+      tap('Select what fits', 'Keep 2');
+      await wait();
+      expect((await kept()).sort()).toEqual([...before, ids[2], ids[1]].sort());
+      tap('New, 1 new item', 'Choose in Lviv', label('Photo', 5));
+      expect(page()).toContain('You can keep no more photos');
+      tap('Cancel', label('Photo', 5));
+      expect(page()).toContain('You have kept 500 photos');
+      expect(() => tap('Keep')).toThrow('turned off');
+      phone.batchSize = 2;
+    });
+
+    test('the viewer: keep, move, and remove after a question', async () => {
+      const id = phone.add(at(1));
+      await open({});
+      await openTown();
+      tap(label('Photo', 1));
+      await wait();
+      expect(page()).toContain('Yesterday, 00:01');
+      tap('Keep');
+      await wait();
+      expect(await kept()).toEqual([id]);
+      tap('Move');
+      act(() => { map.center = [12.49 + 360, 41.9]; });
+      await act(() => app.root.findAll(item => (item.type as unknown) === 'MapView').pop()!.props.onMapIdle());
+      expect(titles()).toContain('Rome');
+      tap('Move here');
+      await wait();
+      const [place] = await (await database()).getAllAsync<{ lat: number; lng: number; town: string }>('SELECT lat, lng, town FROM kept');
+      expect(place).toMatchObject({ lat: 41.9, town: 'Rome' });
+      expect(place.lng).toBeCloseTo(12.49);
+      expect(titles()).toContain('Rome');
+      tap('Remove from globe');
+      expect(page()).toContain('It stays on your phone.');
+      tap('Keep it');
+      expect(await kept()).toEqual([id]);
+      tap('Remove from globe', 'Remove');
+      await wait();
+      expect(await kept()).toEqual([]);
+      button('Keep');
+      expect(phone.previews.size).toBe(0);
+    });
+
+    test('a memory whose photo was deleted says so, and warns before it is lost', async () => {
+      const id = phone.add(at(1));
+      await open({});
+      await openTown();
+      tap(label('Photo', 1));
+      tap('Keep');
+      await wait();
+      phone.delete(id);
+      await act(checkPhotos);
+      await wait();
+      expect(page()).toContain('The original is not on this phone\nThis smaller copy is the only one in Afterglobe.');
+      tap('Remove from globe');
+      expect(page()).toContain('This is the only copy, and you cannot get it back.');
+      tap('Remove the only copy');
+      await wait();
+      expect(await kept()).toEqual([]);
+      expect(dots()).toBe(0);
+    });
+
+    test('a video plays only after a tap', async () => {
+      phone.add(at(1), { video: true, seconds: 20 });
+      await open({});
+      await openTown();
+      tap(label('Video', 1));
+      await wait();
+      const videos = () => app.root.findAll(item => (item.type as unknown) === 'VideoView');
+      expect(videos()).toHaveLength(0);
+      tap('Play');
+      await wait();
+      expect(videos()[0].props.player.uri).toMatch(/^file:\/\/\/video\//);
+    });
+
+    test('test photos cannot be kept', async () => {
+      await open({ examplePhotos: true });
+      tap('Choose in Lviv', 'Select all', 'Keep 14');
+      await wait();
+      expect(page()).toContain('These are test photos');
+      tap('Cancel');
+      expect(await kept()).toEqual([]);
     });
   });
 

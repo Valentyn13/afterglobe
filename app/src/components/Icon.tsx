@@ -12,6 +12,8 @@ import Images from 'lucide-react-native/icons/images';
 import Lock from 'lucide-react-native/icons/lock';
 import MapPin from 'lucide-react-native/icons/map-pin';
 import MapPinOff from 'lucide-react-native/icons/map-pin-off';
+import Pause from 'lucide-react-native/icons/pause';
+import Play from 'lucide-react-native/icons/play';
 import Plus from 'lucide-react-native/icons/plus';
 import User from 'lucide-react-native/icons/user';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
@@ -34,6 +36,8 @@ const icons = {
   new: ImagePlus,
   noInternet: WifiOff,
   pin: MapPin,
+  pause: Pause,
+  play: Play,
   plus: Plus,
   tick: Check,
   unplaced: MapPinOff,

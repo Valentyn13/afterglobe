@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { NewGroup } from '../data/library';
 
 export type TabParams = { Globe: undefined; New: undefined; Memories: undefined; ProfileTab: NavigatorScreenParams<ProfileParams> | undefined };
 
@@ -13,20 +14,25 @@ export type RootParams = {
   OlderPhotos: undefined;
   YearMenu: undefined;
   Unplaced: undefined;
-  ChoosePhotos: { group: string };
-  PlaceOnMap: undefined;
-  /** Everything from one town, or only the items in the group that the user tapped. */
-  Place: { id: string; name: string; items?: number[] };
+  /** The map, to choose where these are. */
+  PlaceOnMap: { items: number[] };
+  /** Everything from one town, or only `items`. With `choose`, the user is selecting from the start. */
+  Place: { id: string; name: string; items?: number[]; choose?: boolean };
   /** See GlobeRestScreen. */
   GlobeRest: undefined;
   /** Test options. */
   GlobeLog: undefined;
-  Viewer: { id: string };
+  /** All of `ids`, starting at `id`. */
+  Viewer: { ids: number[]; id: number };
+  RemoveKept: { id: number };
   /** Development only. */
   Parts: undefined;
   /** Development only. */
   PhotoCheck: undefined;
 };
+
+/** Opens a group from New, to choose what to keep. */
+export const chooseFrom = ({ id, place, items }: NewGroup): RootParams['Place'] => ({ id, name: place, items: items.map(item => item.id), choose: true });
 
 declare global {
   namespace ReactNavigation {

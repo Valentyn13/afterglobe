@@ -6,7 +6,8 @@ import { Group, Row } from '../components/Group';
 import { PhotoTile } from '../components/PhotoTile';
 import { PushedScreen } from '../components/Screen';
 import { database } from '../data/database';
-import { addPeriod, checkPhotos, keep, photoStatus, removeKept, stopPeriod } from '../data/photos';
+import { keepAll, removeKept } from '../data/keeping';
+import { addPeriod, checkPhotos, photoStatus, stopPeriod } from '../data/photos';
 
 const COUNTS = `SELECT
   (SELECT count(*) FROM items) AS items,
@@ -57,7 +58,7 @@ export function PhotoCheckScreen() {
       <Button kind="quiet" title="Add last month" onPress={run(() => addPeriod(monthsAgo(1), monthsAgo(0)))} />
       <Button kind="quiet" title="Add last 5 years" onPress={run(() => addPeriod(monthsAgo(60), monthsAgo(0)))} />
       <Button kind="quiet" title="Stop" onPress={stopPeriod} />
-      {newest && <Button kind="quiet" title={newest.kept ? 'Remove newest' : 'Keep newest'} onPress={run(() => (newest.kept ? removeKept(newest.id) : keep(newest.id)))} />}
+      {newest && <Button kind="quiet" title={newest.kept ? 'Remove newest' : 'Keep newest'} onPress={run(() => (newest.kept ? removeKept(newest.id) : keepAll([newest.id])))} />}
     </PushedScreen>
   );
 }

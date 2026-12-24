@@ -1,4 +1,4 @@
-import type { Dot, Library, Picture } from '../data/library';
+import { MADE_UP, type Item, type Library, type Picture } from '../data/library';
 
 export const PHOTOS = {
   street: require('../../assets/photos/lviv-evening-street.jpg'),
@@ -8,6 +8,11 @@ export const PHOTOS = {
   tram: require('../../assets/photos/lisbon-tram-yellow.jpg'),
   bridge: require('../../assets/photos/lisbon-bridge.jpg'),
   sunset: require('../../assets/photos/portugal-sunset.jpg'),
+};
+
+const NEW = {
+  lviv: many('Lviv', 49.84, 24.02, 14).map((item, i) => ({ ...item, id: MADE_UP + i, photo: [PHOTOS.street, PHOTOS.tower, PHOTOS.sunset][i % 3] })),
+  rome: many('Rome', 41.89, 12.51, 6).map((item, i) => ({ ...item, id: MADE_UP + 100 + i, photo: [PHOTOS.colosseum, PHOTOS.rome, PHOTOS.street][i % 3] })),
 };
 
 /** The numbers and places from the designs, to compare the screens with them. Development only. */
@@ -21,12 +26,14 @@ export const EXAMPLE: Library = {
   ],
   newCount: 20,
   newGroups: [
-    { id: 'lviv', place: 'Lviv', when: '14 from today', count: 14, photos: [PHOTOS.street, PHOTOS.tower, PHOTOS.sunset] },
-    { id: 'rome', place: 'Rome', when: '6 from yesterday', count: 6, photos: [PHOTOS.colosseum, PHOTOS.rome, PHOTOS.street] },
+    { id: 'lviv', place: 'Lviv', when: '14 from today', items: NEW.lviv },
+    { id: 'rome', place: 'Rome', when: '6 from yesterday', items: NEW.rome },
   ],
   unplaced: 6,
   hiddenAreas: 1,
   dots: [
+    ...NEW.lviv,
+    ...NEW.rome,
     ...many('Reykjavik', 64.1, -21.9, 97),
     ...many('Stockholm', 59.3, 18.1, 9),
     ...many('Paris', 48.9, 2.3, 61),
@@ -41,6 +48,6 @@ export const EXAMPLE: Library = {
   version: 0,
 };
 
-function many(town: string, lat: number, lng: number, amount: number, cover?: Picture): Dot[] {
-  return Array.from({ length: amount }, (_, i) => ({ id: Math.round(Math.abs(lng) * 1000) + i, lat: lat + (i % 7) / 1000, lng: lng + (i % 5) / 1000, townId: town, town, takenAt: Date.UTC(2026, town === 'Lviv' ? 8 : 5, 1) - i * 1000, year: 2026, cover }));
+function many(town: string, lat: number, lng: number, amount: number, cover?: Picture): Item[] {
+  return Array.from({ length: amount }, (_, i) => ({ id: MADE_UP + Math.round(Math.abs(lng) * 1000) + i, phoneId: null, video: false, seconds: 0, lat: lat + (i % 7) / 1000, lng: lng + (i % 5) / 1000, townId: town.toLowerCase(), town, takenAt: Date.UTC(2026, town === 'Lviv' ? 8 : 5, 1) - i * 1000, year: 2026, cover, photo: PHOTOS.street }));
 }

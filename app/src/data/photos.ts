@@ -25,7 +25,8 @@ export const photoStatus = createStore<{
   version: number;
 }>({ access: null, reading: null, placing: false, checked: false, version: 0 });
 
-const changed = () => photoStatus.set({ version: photoStatus.get().version + 1 });
+/** Tells the screens to read the database again. */
+export const changed = () => photoStatus.set({ version: photoStatus.get().version + 1 });
 
 // ---------------------------------------------------------------- Access
 
@@ -331,18 +332,19 @@ async function merge(txn: SQLiteDatabase, { rows, items, others, places, idsChan
   const moved = pairs.filter(([row, item]) => row.phone_id !== item.id).map(([row]) => row.id);
   await txn.runAsync('UPDATE items SET phone_id = NULL WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(moved));
 
-  const value = (item: LibraryItem) => {
+  const value = (item: LibraryItem, kept = false) => {
     const town = item.lat != null && item.lng != null ? townAt(item.lat, item.lng) : null;
-    return { ...item, townId: town?.id, town: town?.name, placeKnown: places && !item.unreadable };
+    // A memory must not lose its place when the user takes the location out of the photo.
+    return { ...item, townId: town?.id, town: town?.name, placeKnown: places && !item.unreadable && (!kept || !!town) };
   };
   await txn.runAsync(
     `UPDATE items SET
       phone_id = v ->> 'id', taken_at = v ->> 'takenAt', width = v ->> 'width', height = v ->> 'height', seconds = v ->> 'seconds', bytes = v ->> 'bytes',
       lat = iif(v ->> 'placeKnown', v ->> 'lat', lat), lng = iif(v ->> 'placeKnown', v ->> 'lng', lng),
       town_id = iif(v ->> 'placeKnown', v ->> 'townId', town_id), town = iif(v ->> 'placeKnown', v ->> 'town', town),
-      unreadable = coalesce(v ->> 'unreadable', 0), is_new = is_new OR (v ->> 'isNew')
+      unreadable = coalesce(v ->> 'unreadable', 0), is_new = iif(v ->> 'isNew', 1, is_new)
     FROM (SELECT value AS v FROM json_each(?)) WHERE id = v ->> 'row'`,
-    JSON.stringify(pairs.map(([row, item]) => ({ ...value(item), row: row.id, isNew: row.phone_id === item.id && !row.kept && !!renew?.has(item.id) }))),
+    JSON.stringify(pairs.map(([row, item]) => ({ ...value(item, !!row.kept), row: row.id, isNew: row.phone_id === item.id && !row.kept && !!renew?.has(item.id) }))),
   );
 
   const toAdd = new Set(items);
@@ -387,30 +389,15 @@ function match(rows: Row[], items: LibraryItem[], idsChanged = false) {
   return { pairs, lost, left: [...left.values()] };
 }
 
-// ---------------------------------------------------------------- Keeping
+// ---------------------------------------------------------------- New
 
-/** Keeps a photo or video, with a preview copy inside the app. Keeping it twice changes nothing. */
-export async function keep(id: number) {
-  const item = await (await database()).getFirstAsync<Row>(`${ROWS} WHERE id = ?`, id);
-  if (!item?.phone_id || item.kept) return;
-  const preview = await PhotoIndex.savePreview(item.phone_id);
-  const added = await write(async txn => {
-    const { changes } = await txn.runAsync('INSERT OR IGNORE INTO kept (item_id, kept_at, preview) SELECT id, ?, ? FROM items WHERE id = ?', Date.now(), preview, id);
-    await txn.runAsync('UPDATE items SET is_new = 0 WHERE id = ?', id);
-    return changes > 0;
-  });
-  if (!added) await PhotoIndex.deletePreview(preview);
-  changed();
-}
+// In the database, 1 means new, and 2 means new but the user has seen it under New.
 
-/** Takes it off the globe. The photo on the phone is never touched. */
-export async function removeKept(id: number) {
-  const preview = await write(async txn => {
-    const kept = await txn.getFirstAsync<{ preview: string }>('SELECT preview FROM kept WHERE item_id = ?', id);
-    await txn.runAsync('DELETE FROM kept WHERE item_id = ?', id);
-    await txn.runAsync('DELETE FROM items WHERE id = ? AND phone_id IS NULL', id);
-    return kept?.preview;
-  });
-  if (preview) await PhotoIndex.deletePreview(preview);
-  changed();
+/** The user looks at what is new. It stays there until the next visit. */
+export const seenNew = () => write(txn => txn.runAsync('UPDATE items SET is_new = 2 WHERE is_new = 1'));
+
+/** What the user saw in an earlier visit is not new any more. */
+export async function startVisit() {
+  const { changes } = await write(txn => txn.runAsync('UPDATE items SET is_new = 0 WHERE is_new = 2'));
+  if (changes) changed();
 }

@@ -13,6 +13,8 @@ export class TestPhone {
   /** What was asked of the library, to check what the app reads. */
   asked: string[] = [];
   previews = new Set<string>();
+  /** No copy can be written, like on a full phone. */
+  full = false;
   /** Runs after each batch, to take a photo or stop in the middle of a scan. */
   duringScan: (batch: number) => void = () => {};
   batchSize = 2;
@@ -111,7 +113,10 @@ export class TestPhone {
     chooseMorePhotos: async () => {
       this.asked.push('choose');
     },
+    videoFile: async (id: string) => `file:///video/${id}`,
     savePreview: async (id: string) => {
+      if (this.full) throw new Error('The picture could not be saved');
+      if (!this.visible().some(photo => photo.id === id)) throw new Error('This photo is gone');
       const name = `${id.replace('/', '-')}-${this.previews.size}.jpg`;
       this.previews.add(name);
       return name;

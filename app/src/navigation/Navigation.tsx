@@ -11,8 +11,11 @@ import { NewScreen } from '../screens/NewScreen';
 import { OlderPhotosSheet } from '../screens/OlderPhotosSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { PhotoAccessScreen, WelcomeScreen } from '../screens/WelcomeScreen';
-import { ChoosePhotosScreen, PlaceOnMapScreen, PlaceScreen, UnplacedScreen, ViewerScreen } from '../screens/PhotoScreens';
+import { PlaceOnMapScreen } from '../screens/PlaceOnMapScreen';
+import { PlaceScreen } from '../screens/PlaceScreen';
 import { AboutScreen, HelpScreen, HiddenAreasScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
+import { UnplacedScreen } from '../screens/UnplacedScreen';
+import { RemoveKeptSheet, ViewerScreen } from '../screens/ViewerScreen';
 import { YearMenuSheet } from '../screens/YearMenuSheet';
 import { colors } from '../theme/theme';
 import type { ProfileParams, RootParams, TabParams } from './routes';
@@ -62,6 +65,9 @@ function rememberFirstLaunch(state?: NavigationState) {
   if (state && !getSettings().firstLaunchDone) saveSettings({ firstLaunch: state.routes.map(({ name, params }) => ({ name, params })) });
 }
 
+/** On a new iPhone, a drag to the right goes back from anywhere. Here it moves the map, the photo or the video, so only a drag from the edge goes back. */
+const draggable = { fullScreenGestureEnabled: false };
+
 export function Navigation() {
   const { firstLaunchDone } = useSettings();
   const [start] = useState(continueFirstLaunch);
@@ -78,10 +84,10 @@ export function Navigation() {
           <Root.Group>
             <Root.Screen name="Tabs" component={TabScreens} />
             <Root.Screen name="Unplaced" component={UnplacedScreen} />
-            <Root.Screen name="ChoosePhotos" component={ChoosePhotosScreen} />
-            <Root.Screen name="PlaceOnMap" component={PlaceOnMapScreen} />
+            <Root.Screen name="PlaceOnMap" component={PlaceOnMapScreen} options={draggable} />
             <Root.Screen name="Place" component={PlaceScreen} />
-            <Root.Screen name="Viewer" component={ViewerScreen} />
+            <Root.Screen name="Viewer" component={ViewerScreen} options={draggable} />
+            <Root.Screen name="RemoveKept" component={RemoveKeptSheet} options={sheet} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />
             <Root.Screen name="GlobeRest" component={GlobeRestScreen} options={{ animation: 'none', gestureEnabled: false }} />

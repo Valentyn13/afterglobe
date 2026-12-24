@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { text } from '../text';
 import { colors, margin, TOUCH } from '../theme/theme';
@@ -25,6 +25,24 @@ export function TabScreen({ title, subtitle, children }: { title: string; subtit
 
 type PushedProps = { title: string; onBack: () => void; children?: ReactNode; /** The screen is inside a tab, so the tab bar covers its end. */ overTabBar?: boolean; footer?: ReactNode };
 
+type HeaderProps = { title: string; onBack: () => void; /** The button leaves a mode, not the screen. */ cancel?: boolean; end?: ReactNode };
+
+/** A back button, a small title in the middle, and room for one more button. */
+export function Header({ title, onBack, cancel, end }: HeaderProps) {
+  const insets = useSafeAreaInsets();
+  // With large text, a button that fits matters more than a title that is exactly in the middle.
+  const side = [styles.headerSide, useWindowDimensions().fontScale > 1.2 && styles.headerFits];
+  return (
+    <View style={[styles.header, { marginTop: insets.top + TOP }]}>
+      <View style={side}>
+        <RoundButton icon={cancel ? 'close' : 'back'} label={cancel ? text.cancel : text.back} onPress={onBack} />
+      </View>
+      <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.headerTitle}>{title}</Txt>
+      <View style={[side, styles.headerEnd]}>{end}</View>
+    </View>
+  );
+}
+
 /** A screen with a back button and a small title in the middle. */
 export function PushedScreen({ title, onBack, children, overTabBar, footer }: PushedProps) {
   const insets = useSafeAreaInsets();
@@ -32,11 +50,7 @@ export function PushedScreen({ title, onBack, children, overTabBar, footer }: Pu
   const end = { paddingBottom: overTabBar ? tabBar : insets.bottom + 20 };
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { marginTop: insets.top + TOP }]}>
-        <RoundButton icon="back" label={text.back} onPress={onBack} />
-        <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.headerTitle}>{title}</Txt>
-        <View style={styles.headerEnd} />
-      </View>
+      <Header title={title} onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.pushed, !footer && end]}>{children}</ScrollView>
       {footer && <View style={[styles.footer, end]}>{footer}</View>}
     </View>
@@ -48,8 +62,11 @@ const styles = StyleSheet.create({
   tab: { flexGrow: 1, paddingHorizontal: margin.screen },
   subtitle: { marginTop: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: margin.screen, minHeight: TOUCH },
-  headerTitle: { flex: 1, textAlign: 'center' },
-  headerEnd: { width: TOUCH },
+  headerTitle: { flexShrink: 1, textAlign: 'center' },
+  // The same on both sides, so the title is in the middle.
+  headerSide: { flex: 1, minWidth: TOUCH, alignItems: 'flex-start' },
+  headerFits: { flexBasis: 'auto', flexShrink: 0 },
+  headerEnd: { alignItems: 'flex-end' },
   pushed: { flexGrow: 1, paddingHorizontal: margin.screen, paddingVertical: 20, gap: 22 },
   footer: { paddingHorizontal: margin.screen, paddingTop: 12, gap: 10 },
 });

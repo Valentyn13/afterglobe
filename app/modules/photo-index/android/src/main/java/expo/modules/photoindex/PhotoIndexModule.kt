@@ -335,7 +335,12 @@ class PhotoIndexModule : Module() {
     file.parentFile?.mkdirs()
     val unfinished = File(file.path + UUID.randomUUID())
     try {
-      unfinished.outputStream().use { image.compress(format, 82, it) }
+      unfinished.outputStream().use {
+        // When the phone is full, this returns false and throws nothing.
+        if (!image.compress(format, 82, it)) throw PhotoIndexException("The picture could not be saved")
+        // A preview can become the only copy, so it must really be on the disk.
+        if (file.parentFile == previews) it.fd.sync()
+      }
       if (!unfinished.renameTo(file)) throw PhotoIndexException("The picture could not be saved")
     } finally {
       unfinished.delete()

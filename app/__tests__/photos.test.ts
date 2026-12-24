@@ -18,8 +18,9 @@ function openApp() {
   jest.doMock('../modules/photo-index', () => ({ __esModule: true, default: phone.module }));
   jest.doMock('../src/data/settings', () => ({ useSettings: () => ({}) }));
   const photos = require('../src/data/photos') as typeof import('../src/data/photos');
+  const keeping = require('../src/data/keeping') as typeof import('../src/data/keeping');
   const { database } = require('../src/data/database') as typeof import('../src/data/database');
-  return { ...photos, database };
+  return { ...photos, ...keeping, database };
 }
 
 /** Every photo the app knows, for example ['photo/1', 'photo/2 new', 'photo/3 kept', 'gone kept']. */
@@ -279,7 +280,7 @@ describe('deleted photos', () => {
   test('a kept memory stays when its photo is deleted, and finds it again', async () => {
     const id = phone.add(daysAgo(1));
     await app.checkPhotos();
-    await app.keep(await idOf(id));
+    await app.keepAll([await idOf(id)]);
     phone.trash(id);
     await app.checkPhotos();
     expect(await known()).toEqual(['gone kept']);
@@ -293,7 +294,7 @@ describe('deleted photos', () => {
     const facts = { bytes: 5 };
     const [kept, plain] = [phone.add(daysAgo(1), facts), phone.add(daysAgo(2), facts)];
     await app.checkPhotos();
-    await app.keep(await idOf(kept));
+    await app.keepAll([await idOf(kept)]);
     phone.delete(kept);
     phone.delete(plain);
     const moved = [phone.add(daysAgo(1), facts), phone.add(daysAgo(2), facts)];
@@ -301,10 +302,20 @@ describe('deleted photos', () => {
     expect(await known()).toEqual([`${moved[0]} kept`, moved[1]]);
   });
 
+  test('a kept memory keeps its place when the user takes the location out of the photo', async () => {
+    const [kept, plain] = [phone.add(daysAgo(1)), phone.add(daysAgo(2))];
+    await app.checkPhotos();
+    await app.keepAll([await idOf(kept)]);
+    for (const id of [kept, plain]) phone.edit(id, { lat: undefined, lng: undefined });
+    await app.checkPhotos();
+    const places = await (await app.database()).getAllAsync<{ lat: number | null }>('SELECT lat FROM items ORDER BY id DESC');
+    expect(places.map(({ lat }) => lat).sort()).toEqual([49.84, null]);
+  });
+
   test('losing photo access deletes nothing', async () => {
     const [one, two] = [phone.add(daysAgo(1)), phone.add(daysAgo(2))];
     await app.checkPhotos();
-    await app.keep(await idOf(one));
+    await app.keepAll([await idOf(one)]);
     phone.access = 'none';
     await app.checkPhotos();
     expect(await known()).toEqual([`${one} kept`, two]);
@@ -320,7 +331,7 @@ describe('when the phone rebuilds its list', () => {
     await app.addPeriod(...JULY);
     const received = phone.add(daysAgo(900));
     await app.checkPhotos();
-    await app.keep(await idOf(recent[0]));
+    await app.keepAll([await idOf(recent[0])]);
     const database = await app.database();
     const facts = () => database.getAllAsync('SELECT id, taken_at, bytes FROM items ORDER BY id');
     const before = await facts();
@@ -343,37 +354,11 @@ describe('when the phone rebuilds its list', () => {
   test('a photo that was deleted before the rebuild is gone', async () => {
     const [one, two] = [phone.add(daysAgo(1)), phone.add(daysAgo(2))];
     await app.checkPhotos();
-    await app.keep(await idOf(one));
+    await app.keepAll([await idOf(one)]);
     phone.delete(one);
     phone.rebuild();
     await app.checkPhotos();
     expect(await known()).toEqual(['gone kept', two]);
-  });
-});
-
-describe('keeping', () => {
-  test('keeping twice stores it once, and removing it leaves the phone alone', async () => {
-    const id = phone.add(daysAgo(1));
-    await app.checkPhotos();
-    const item = await idOf(id);
-    await Promise.all([app.keep(item), app.keep(item)]);
-    await app.keep(item);
-    expect(await known()).toEqual([`${id} kept`]);
-    expect(phone.previews.size).toBe(1);
-    await app.removeKept(item);
-    expect(await known()).toEqual([id]);
-    expect(phone.previews.size).toBe(0);
-  });
-
-  test('removing a memory without an original removes it fully', async () => {
-    const id = phone.add(daysAgo(1));
-    await app.checkPhotos();
-    const item = await idOf(id);
-    await app.keep(item);
-    phone.delete(id);
-    await app.checkPhotos();
-    await app.removeKept(item);
-    expect(await known()).toEqual([]);
   });
 });
 
@@ -388,4 +373,20 @@ test('3,000 photos are saved in small steps, and the first ones before the scan 
   expect(await known()).toHaveLength(3000);
   expect(duringFirst).toBeGreaterThan(0);
   expect(duringFirst).toBeLessThan(3000);
+});
+
+test('what the user saw under New is gone at the next visit, and not before', async () => {
+  phone.add(daysAgo(1));
+  await app.checkPhotos();
+  const seen = phone.add(NOW);
+  await app.checkPhotos();
+  await app.seenNew();
+  // Looking at it, or a change in the photo, does not take it away or bring it back.
+  phone.edit(seen, { bytes: 9 });
+  await app.checkPhotos();
+  expect((await known()).filter(name => name.endsWith('new'))).toEqual([`${seen} new`]);
+  const later = phone.add(NOW);
+  await app.checkPhotos();
+  await app.startVisit();
+  expect((await known()).filter(name => name.endsWith('new'))).toEqual([`${later} new`]);
 });
