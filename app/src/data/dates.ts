@@ -5,6 +5,12 @@ export const DAY = 24 * 60 * 60 * 1000;
 /** Midnight at the start of the day, where the user is now. */
 export const dayOf = (time: number) => new Date(time).setHours(0, 0, 0, 0);
 
+/** Midnight at the end of the day. A day is not always 24 hours long. */
+export const nextDay = (time: number) => {
+  const date = new Date(time);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+};
+
 const { months } = text.dates;
 
 /** "today", "yesterday", "14 May" or "14 May 2025". */

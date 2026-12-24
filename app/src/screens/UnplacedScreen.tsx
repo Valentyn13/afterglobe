@@ -5,6 +5,8 @@ import { Button } from '../components/Button';
 import { EmptyState } from '../components/Messages';
 import { PhotoGrid, type Section } from '../components/PhotoGrid';
 import { BottomShade, Footer, Header } from '../components/Screen';
+import { SideBySide } from '../components/Sheet';
+import { useTripChosen } from '../components/tripChosen';
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
 import { useRoom } from '../components/useRoom';
@@ -20,15 +22,19 @@ const allOn = () => false;
 const capital = (day: string) => day[0].toUpperCase() + day.slice(1);
 
 /** Photos and videos without a location, by day. The user selects some and puts them on the map. */
-export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams, 'Unplaced'>) {
+export function UnplacedScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Unplaced'>) {
   const { insets, padding } = useRoom();
-  const { unplaced } = useLibrary();
+  const library = useLibrary();
+  const trip = library.trips.find(({ id }) => id === route.params?.trip);
+  const unplaced = useMemo(() => (trip ? trip.items.filter(({ lat }) => lat == null) : library.unplaced), [trip, library.unplaced]);
+  const heading = trip ? words.in(trip.name) : words.title;
   const [footerHeight, setFooterHeight] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
   const chosen = useMemo(() => (picked ? unplaced.filter(({ id }) => picked.has(id)) : []), [unplaced, picked]);
   const selecting = !!picked;
   const stop = useCallback(() => setPicked(null), []);
   useBack(selecting, stop);
+  useTripChosen(stop);
 
   const change = useCallback((items: Item[], on: boolean) => {
     setPicked(before => {
@@ -61,7 +67,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
   if (!unplaced.length) {
     return (
       <View style={styles.screen}>
-        <Header title={words.title} onBack={navigation.goBack} />
+        <Header title={heading} onBack={navigation.goBack} />
         <EmptyState icon="pin" {...words.empty} />
       </View>
     );
@@ -69,7 +75,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
   return (
     <View style={styles.screen}>
       <Header
-        title={!selecting ? words.title : chosen.length ? text.place.selected(chosen.length) : text.place.choosing}
+        title={!selecting ? heading : chosen.length ? text.place.selected(chosen.length) : text.place.choosing}
         onBack={selecting ? stop : navigation.goBack}
         cancel={selecting}
         end={
@@ -93,7 +99,10 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
       />
       {selecting ? (
         <Footer bottom={insets.bottom + 16} onHeight={setFooterHeight}>
-          <Button title={words.button(chosen.length)} disabled={!chosen.length} onPress={() => navigation.navigate('PlaceOnMap', { items: chosen.map(({ id }) => id) })} />
+          <SideBySide>
+            {library.trips.length > 0 && <Button kind="quiet" title={text.trips.pick.button} accessibilityLabel={text.trips.pick.label} disabled={!chosen.length} onPress={() => navigation.navigate('ChooseTrip', { items: chosen.map(({ id }) => id) })} style={styles.trip} />}
+            <Button title={words.button(chosen.length)} disabled={!chosen.length} onPress={() => navigation.navigate('PlaceOnMap', { items: chosen.map(({ id }) => id) })} style={styles.place} />
+          </SideBySide>
         </Footer>
       ) : (
         <BottomShade />
@@ -104,5 +113,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  trip: { flex: 1 },
+  place: { flex: 2.4 },
   facts: { paddingTop: 14, paddingBottom: 4, gap: 2 },
 });

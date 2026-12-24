@@ -8,7 +8,7 @@ import { useSettings } from '../data/settings';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
-import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, isWide, looksBlank, nearest, newest, PICTURE, toShape, townOf, viewsOf, type Tapped } from './groups';
+import { around, COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, isWide, looksBlank, nearest, newest, PICTURE, toShape, townOf, viewsOf, type Tapped } from './groups';
 import { LOOKS } from './looks';
 import { useCovers } from './useCovers';
 import { globeView } from './view';
@@ -52,13 +52,13 @@ type Props = {
 };
 
 export function Globe({ dots, phonePhotos, offline, bottom, sides, onOpen, onBlank }: Props) {
-  const { year, goTo } = globeView.use();
+  const { year, trip, goTo } = globeView.use();
   const map = useRef<MapView>(null);
   const camera = useRef<Camera>(null);
   const sources = useRef<Record<string, ShapeSource | null>>({});
   const touched = useRef(false);
 
-  const shown = useMemo(() => dots.filter(dot => (phonePhotos || dot.cover) && (year == null || dot.year === year)), [dots, phonePhotos, year]);
+  const shown = useMemo(() => dots.filter(dot => (phonePhotos || dot.cover) && (year == null || dot.year === year) && (trip == null || dot.trip === trip)), [dots, phonePhotos, year, trip]);
   const { shape, towns, covers } = useMemo(() => toShape(shown), [shown]);
   const { batches, load } = useCovers(covers);
 
@@ -84,6 +84,15 @@ export function Globe({ dots, phonePhotos, offline, bottom, sides, onOpen, onBla
   }, [covered]);
 
   useEffect(() => {
+    if (goTo && 'trip' in goTo) {
+      globeView.set({ goTo: null });
+      if (!shown.length) return;
+      const { zoom, ...middle } = around(shown);
+      const to = near(middle, zoom);
+      setTarget({ ...to, first: true });
+      fly(to);
+      return;
+    }
     const memory = goTo && 'id' in goTo && dots.find(({ id, cover }) => cover && id === goTo.id);
     const place = goTo && 'lat' in goTo ? goTo : null;
     const wanted = memory || place || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
@@ -95,7 +104,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, sides, onOpen, onBla
     const to = near(next, memory || place ? MEMORY_ZOOM : undefined);
     setTarget({ ...to, first: true });
     fly(to);
-  }, [dots, goTo, target.first, fly]);
+  }, [dots, shown, goTo, target.first, fly]);
 
   const { look, grouping, splitting } = useSettings();
   const views = viewsOf(grouping, splitting);

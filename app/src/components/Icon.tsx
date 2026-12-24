@@ -9,7 +9,9 @@ import Globe from 'lucide-react-native/icons/globe';
 import ImageOff from 'lucide-react-native/icons/image-off';
 import ImagePlus from 'lucide-react-native/icons/image-plus';
 import Images from 'lucide-react-native/icons/images';
+import ListFilter from 'lucide-react-native/icons/list-filter';
 import Lock from 'lucide-react-native/icons/lock';
+import Luggage from 'lucide-react-native/icons/luggage';
 import MapPin from 'lucide-react-native/icons/map-pin';
 import MapPinOff from 'lucide-react-native/icons/map-pin-off';
 import Pause from 'lucide-react-native/icons/pause';
@@ -29,6 +31,7 @@ const icons = {
   close: X,
   eye: Eye,
   eyeOff: EyeOff,
+  filter: ListFilter,
   forward: ChevronRight,
   globe: Globe,
   imageOff: ImageOff,
@@ -42,6 +45,7 @@ const icons = {
   plus: Plus,
   search: Search,
   tick: Check,
+  trip: Luggage,
   unplaced: MapPinOff,
   user: User,
 };

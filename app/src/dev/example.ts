@@ -46,6 +46,7 @@ export const EXAMPLE: Library = {
     ...many('Rome', 41.89, 12.51, 5, PHOTOS.colosseum),
   ],
   periods: [],
+  trips: [],
   version: 0,
 };
 

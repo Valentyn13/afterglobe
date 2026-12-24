@@ -12,8 +12,18 @@ export type RootParams = {
   PhotoAccess: undefined;
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   OlderPhotos: undefined;
-  YearMenu: undefined;
-  Unplaced: undefined;
+  /** Everything, one trip or one year on the globe. */
+  Filter: undefined;
+  /** Everything from one trip. */
+  Trip: { id: number };
+  /** Starts a trip, or changes the one with this id. `pick` opens the days for its first or last day. */
+  EditTrip: { id?: number; pick?: 'until' };
+  EndTrip: { id: number };
+  DeleteTrip: { id: number };
+  /** Which trip these belong to. */
+  ChooseTrip: { items: number[] };
+  /** Only from this trip, if there is one. */
+  Unplaced: { trip?: number } | undefined;
   /** The map, to choose where these are. */
   PlaceOnMap: { items: number[] };
   /** A map with a circle. Without an id it adds an area. */

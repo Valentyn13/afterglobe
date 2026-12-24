@@ -12,9 +12,11 @@ import { FloatingSheet } from '../components/Sheet';
 import { PhoneInsets, useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
 import { useRoom, WIDEST } from '../components/useRoom';
-import { pictureOf, useLibrary, type Library } from '../data/library';
+import { pictureOf, useLibrary, type Item, type Library } from '../data/library';
 import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
+import { ASK_AFTER, stillGoing, type TripWithItems } from '../data/trips';
+import { formatDay } from '../data/dates';
 import { useOffline } from '../data/useOffline';
 import { AddedNotice } from '../globe/AddedNotice';
 import { addOffered, closeRule, OfferSheet, RuleSheet, useFirstPhotos } from '../globe/FirstPhotos';
@@ -42,7 +44,12 @@ export function GlobeScreen() {
   const { showPhonePhotos, look } = useSettings();
   const library = useLibrary();
   const { placing, reading } = photoStatus.use();
-  const { failed } = globeView.use();
+  const { failed, trip: chosen } = globeView.use();
+  const trip = library.trips.find(({ id }) => id === chosen);
+  const active = library.trips.find(({ until }) => until == null);
+  // The numbers are about what is on the globe.
+  const unplaced = trip ? trip.items.filter(({ lat }) => lat == null).length : library.unplaced.length;
+  const keptText = trip ? keptIn(trip.items) : text.keptIn(library.keptPhotos + library.keptVideos, library.places.length);
   const offline = useOffline();
   const [controls, setControls] = useState(TOUCH);
   const open = (place: { id: string; name: string; items: number[] }) => {
@@ -68,11 +75,12 @@ export function GlobeScreen() {
           <View pointerEvents="box-none" style={styles.header}>
             <View pointerEvents="none" style={styles.names}>
               <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6} style={styles.overMap}>{text.appName}</Txt>
-              <Txt kind="footnote" color={sideways || look === 'color' ? 'textPrimary' : 'textSecondary'} maxFontSizeMultiplier={1.8} style={styles.overMap}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+              <Txt kind="footnote" color={sideways || look === 'color' ? 'textPrimary' : 'textSecondary'} maxFontSizeMultiplier={1.8} style={styles.overMap}>{keptText}</Txt>
             </View>
-            {library.unplaced.length > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced.length)} count={library.unplaced.length} onPress={() => navigate('Unplaced')} />}
+            {unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(unplaced)} count={unplaced} onPress={() => navigate('Unplaced', trip && { trip: trip.id })} />}
           </View>
         )}
+        {active && !rule && <Pill icon="trip" title={active.name} accessibilityLabel={words.activeTrip(active.name)} onPress={() => navigate('Trip', { id: active.id })} style={styles.active} />}
         <View pointerEvents="box-none" style={styles.notices}>
           {offline && <Notice icon="noInternet" {...text.noInternet} />}
           {failed && <Notice kind="error" {...words.mapFailed} />}
@@ -80,6 +88,7 @@ export function GlobeScreen() {
           <AddedNotice />
           <LandingNotice />
           <ChangedNotice />
+          {trip && library.dots.length > 0 && <EmptyTrip trip={trip} />}
         </View>
       </View>
       <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, rule ? { left: Math.max(EDGE, phone.left), right: Math.max(EDGE, phone.right) } : sides, { bottom, maxHeight: height - insets.top - TOP - bottom }]}>
@@ -87,6 +96,25 @@ export function GlobeScreen() {
       </View>
     </View>
   );
+}
+
+const keptIn = (items: Item[]) => {
+  const kept = items.filter(({ cover }) => cover);
+  return text.keptIn(kept.length, new Set(kept.map(({ townId }) => townId)).size);
+};
+
+/** Says why a chosen trip shows nothing on the globe, and what helps. */
+function EmptyTrip({ trip: { id, name, until, items, kept } }: { trip: TripWithItems }) {
+  const { navigate } = useNavigation();
+  const { showPhonePhotos } = useSettings();
+  const say = text.trips.onGlobe;
+  if (!items.length) return <Notice icon="trip" {...(until == null ? say.nothing(name) : say.nothingEnded(name))} />;
+  if (!items.some(({ lat }) => lat != null)) return <Notice icon="unplaced" {...say.noPlaces(name, items.length)} action={{ title: say.place, onPress: () => navigate('Unplaced', { trip: id }) }} />;
+  if (kept || showPhonePhotos) return null;
+  return <Notice icon="eyeOff" {...say.hidden(name)} action={{ title: say.show, onPress: () => {
+    saveSettings({ showPhonePhotos: true });
+    globeView.set({ goTo: { trip: id } });
+  } }} />;
 }
 
 /** What the user can do when there is little or nothing to see. */
@@ -119,6 +147,16 @@ function Message({ library, otherwise }: { library: Library; otherwise: React.Re
     );
   }
   if (offer && firstPhotos === 'offer') return <OfferSheet offer={offer} />;
+  const active = library.trips.find(({ until }) => until == null);
+  if (active && Date.now() - active.askedAt > ASK_AFTER) {
+    const { still, end } = text.trips;
+    return (
+      <FloatingSheet icon="trip" title={still.title} body={still.body(active.name, formatDay(active.from))}>
+        <Button title={still.yes} onPress={() => { stillGoing(active.id).catch(warn); }} />
+        <Button kind="quiet" title={end.button} onPress={() => navigate('EndTrip', { id: active.id })} />
+      </FloatingSheet>
+    );
+  }
   if (limited && !selectedPhotosSeen) {
     return (
       <FloatingSheet icon="images" title={text.someAccess.title(dots.length)} body={text.someAccess.body} onClose={() => saveSettings({ selectedPhotosSeen: true })}>
@@ -129,10 +167,11 @@ function Message({ library, otherwise }: { library: Library; otherwise: React.Re
   return otherwise;
 }
 
-function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
+function Controls({ library: { newGroups: [newest], trips } }: { library: Library }) {
   const { navigate } = useNavigation();
   const { showPhonePhotos } = useSettings();
-  const { year } = globeView.use();
+  const { year, trip: chosen } = globeView.use();
+  const trip = trips.find(({ id }) => id === chosen);
   const { sideways } = useRoom();
   const limited = photoStatus.use().access === 'limited';
   return (
@@ -145,7 +184,13 @@ function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
           accessibilityState={{ checked: showPhonePhotos }}
           onPress={() => saveSettings({ showPhonePhotos: !showPhonePhotos })}
         />
-        <Pill icon="calendar" title={year == null ? words.allYears : String(year)} accessibilityLabel={year == null ? words.allYears : words.onlyYear(year)} onPress={() => navigate('YearMenu')} />
+        <Pill
+          icon={trip || year == null ? 'filter' : 'calendar'}
+          title={trip?.name ?? (year == null ? words.filter : String(year))}
+          accessibilityLabel={trip ? words.onlyTrip(trip.name) : year == null ? words.filterLabel : words.onlyYear(year)}
+          onPress={() => navigate('Filter')}
+          style={trip && styles.chosenTrip}
+        />
         {limited ? (
           <Pill icon="plus" title={text.someAccess.short} accessibilityLabel={text.someAccess.button} onPress={() => { chooseMorePhotos().catch(warn); }} />
         ) : (
@@ -191,6 +236,9 @@ const styles = StyleSheet.create({
   allSideways: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   // With large text the last button moves to a second line.
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  active: { alignSelf: 'flex-start', maxWidth: '80%' },
+  // A long name must not push the other buttons to a second line.
+  chosenTrip: { flexBasis: 96, flexGrow: 1, maxWidth: 180 },
   newCard: {
     minHeight: 80,
     padding: 13,

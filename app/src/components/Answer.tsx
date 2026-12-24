@@ -7,10 +7,13 @@ import { Txt } from './Txt';
 
 type Props = { title: string; selected: boolean; onPress: () => void };
 
-export function AnswerRow({ title, selected, onPress }: Props) {
+export function AnswerRow({ title, note, selected, onPress }: Props & { note?: string }) {
   return (
-    <Press accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={onPress} style={[styles.row, selected && styles.rowSelected]}>
-      <Txt style={styles.rowTitle}>{title}</Txt>
+    <Press accessibilityRole="radio" accessibilityLabel={note ? `${title}, ${note}` : title} accessibilityState={{ checked: selected }} onPress={onPress} style={[styles.row, selected && styles.rowSelected]}>
+      <View style={styles.rowTitle}>
+        <Txt>{title}</Txt>
+        {note && <Txt kind="footnote" color="textSecondary">{note}</Txt>}
+      </View>
       <Tick state={selected ? 'selected' : 'empty'} />
     </Press>
   );

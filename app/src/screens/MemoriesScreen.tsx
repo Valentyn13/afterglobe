@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import { Button } from '../components/Button';
 import { Fade } from '../components/Fade';
 import { EmptyState } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
@@ -12,7 +13,8 @@ import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
 import { useRoom, useSameTop, WIDEST } from '../components/useRoom';
 import { formatMonths } from '../data/dates';
-import { group, useLibrary, type Item, type KeptPlace } from '../data/library';
+import { group, pictureOf, useLibrary, type Item, type KeptPlace, type Picture } from '../data/library';
+import { formatTrip } from '../data/trips';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 
@@ -20,7 +22,7 @@ const words = text.memories;
 type By = keyof typeof words.by;
 const BY = (Object.keys(words.by) as By[]).map(id => ({ id, title: words.by[id] }));
 
-/** Everything the user kept, by place or by month. Nothing from a hidden area is in useLibrary, so it is not here either. */
+/** Everything the user kept, by place or by month, and the trips. Nothing from a hidden area is in useLibrary, so it is not here either. */
 export function MemoriesScreen() {
   const { navigate } = useNavigation();
   const { insets, padding, sideways } = useRoom();
@@ -35,13 +37,6 @@ export function MemoriesScreen() {
   const rowHeight = useRef(0);
   const same = useSameTop(list, columns, rows, hasSamePlace, index => headerHeight.current + index * (rowHeight.current + GAP));
   const open = useCallback(({ id, place }: KeptPlace) => navigate('Place', { id, name: place }), [navigate]);
-  if (!places.length) {
-    return (
-      <TabScreen title={words.title}>
-        <EmptyState icon="images" title={words.empty.title} body={words.empty.body} action={{ title: words.empty.button, onPress: () => navigate('Tabs', { screen: 'Globe' }) }} />
-      </TabScreen>
-    );
-  }
   const header = (
     <View onLayout={({ nativeEvent }) => { headerHeight.current = nativeEvent.layout.height - insets.top; }} style={[styles.header, padding, { paddingTop: insets.top + TOP }]}>
       <TabTitle title={words.title} subtitle={text.keptIn(keptPhotos + keptVideos, places.length)} />
@@ -50,6 +45,15 @@ export function MemoriesScreen() {
       </View>
     </View>
   );
+  if (by === 'trips') return <ByTrip header={header} bottom={bottom} />;
+  if (!places.length) {
+    return (
+      <TabScreen title={words.title}>
+        <View style={styles.by}><Segments options={BY} selected={by} onSelect={setBy} /></View>
+        <EmptyState icon="images" title={words.empty.title} body={words.empty.body} action={{ title: words.empty.button, onPress: () => navigate('Tabs', { screen: 'Globe' }) }} />
+      </TabScreen>
+    );
+  }
   if (by === 'dates') return <ByDate header={header} bottom={bottom} />;
   // Someone who travels a lot has hundreds of places, so only the covers near the screen are loaded.
   return (
@@ -80,15 +84,56 @@ const GAP = 10;
 const hasSamePlace = (row: KeptPlace[], [seen]: KeptPlace[]) => row.some(({ id }) => id === seen.id);
 
 const PlaceCard = memo(({ place, onPress }: { place: KeptPlace; onPress: (place: KeptPlace) => void }) => (
-  <Press onPress={() => onPress(place)} style={styles.place}>
-    <PhotoImage photo={place.cover} style={styles.cover} />
-    <View style={styles.words}>
-      <Fade stops={[[0, 0], [1, 0.88]]} style={styles.shade} />
-      <Txt kind="title">{place.place}</Txt>
-      <Txt kind="footnote">{words.keptWhen(place.kept, place.when)}</Txt>
-    </View>
-  </Press>
+  <CoverCard title={place.place} note={words.keptWhen(place.kept, place.when)} cover={place.cover} onPress={() => onPress(place)} />
 ));
+
+function CoverCard({ title, note, tag, cover, onPress }: { title: string; note: string; tag?: string; cover?: Picture; onPress: () => void }) {
+  return (
+    <Press onPress={onPress} style={[styles.place, !cover && styles.noCover]}>
+      {cover && <PhotoImage photo={cover} style={styles.cover} />}
+      <View style={styles.words}>
+        {cover && <Fade stops={[[0, 0], [1, 0.88]]} style={styles.shade} />}
+        {tag && <Txt kind="footnoteStrong">{tag}</Txt>}
+        <Txt kind="title">{title}</Txt>
+        <Txt kind="footnote">{note}</Txt>
+      </View>
+    </Press>
+  );
+}
+
+/** Also trips with nothing kept. The active one comes first. */
+function ByTrip({ header, bottom }: { header: React.ReactElement; bottom: number }) {
+  const { navigate } = useNavigation();
+  const { trips } = useLibrary();
+  const { padding, sideways } = useRoom();
+  const say = text.trips;
+  const columns = sideways ? 2 : 1;
+  const rows = Array.from({ length: Math.ceil(trips.length / columns) }, (_, i) => trips.slice(i * columns, (i + 1) * columns));
+  const start = () => navigate('EditTrip', {});
+  return (
+    <View style={styles.screen}>
+      <FlatList
+        data={rows}
+        keyExtractor={([trip]) => String(trip.id)}
+        renderItem={({ item: row }) => (
+          <View style={[styles.row, padding]}>
+            {row.map(trip => {
+              const cover = trip.items.find(item => item.cover) ?? trip.items[0];
+              return <CoverCard key={trip.id} title={trip.name} note={`${formatTrip(trip)}. ${say.items(trip.items.length, trip.kept)}`} tag={trip.until == null ? say.active : undefined} cover={cover && pictureOf(cover)} onPress={() => navigate('Trip', { id: trip.id })} />;
+            })}
+            {row.length < columns && <View style={styles.noPlace} />}
+          </View>
+        )}
+        ListHeaderComponent={<>{header}{trips.length > 0 && <View style={[styles.start, padding]}><Button kind="quiet" title={say.start} onPress={start} /></View>}</>}
+        ListEmptyComponent={<EmptyState icon="trip" title={say.empty.title} body={say.empty.body} action={{ title: say.start, onPress: start }} />}
+        initialNumToRender={5}
+        windowSize={7}
+        contentContainerStyle={[styles.trips, { paddingBottom: bottom }]}
+      />
+      <TopShade />
+    </View>
+  );
+}
 
 /** Months, from new to old. */
 function ByDate({ header, bottom }: { header: React.ReactElement; bottom: number }) {
@@ -113,6 +158,9 @@ const styles = StyleSheet.create({
   header: { paddingBottom: 6 },
   by: { width: '100%', maxWidth: WIDEST, marginTop: 11 },
   row: { flexDirection: 'row', gap: GAP, marginTop: GAP },
+  start: { paddingTop: 10 },
+  trips: { flexGrow: 1 },
+  noCover: { minHeight: 96 },
   noPlace: { flex: 1 },
   place: { flex: 1, minHeight: 178, borderRadius: radius.card, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.surface },
   cover: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },

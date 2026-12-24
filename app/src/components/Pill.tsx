@@ -14,7 +14,7 @@ export function Pill({ icon, title, style, ...rest }: Props) {
   return (
     <Press {...rest} style={[styles.pill, narrow && styles.narrow, style]}>
       <Icon name={icon} size={18} />
-      <Txt kind="footnoteStrong" maxFontSizeMultiplier={1.6} numberOfLines={1}>
+      <Txt kind="footnoteStrong" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.title}>
         {title}
       </Txt>
     </Press>
@@ -34,5 +34,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  title: { flexShrink: 1 },
   narrow: { paddingHorizontal: 8, gap: 6 },
 });

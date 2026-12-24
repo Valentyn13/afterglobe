@@ -11,7 +11,7 @@ export async function addOlder(range: Range) {
     globeView.set({ added: { ...range, ...result } });
     if (!result.placed) return false;
     // Otherwise the user would not see what they just added.
-    globeView.set({ year: null });
+    globeView.set({ year: null, trip: null });
     saveSettings({ showPhonePhotos: true });
     return true;
   } catch (error) {

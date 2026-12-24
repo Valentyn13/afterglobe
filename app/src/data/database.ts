@@ -79,7 +79,22 @@ export const VERSIONS = [
   DROP TABLE kept;
   ALTER TABLE kept_without_place RENAME TO kept;
   `,
+  `
+  -- Trips of the user. "until" is not included, and empty while the trip is active.
+  CREATE TABLE trips (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    "from" REAL NOT NULL,
+    until REAL,
+    asked_at REAL NOT NULL -- When the user last said that it is still going on.
+  );
+  -- The trip that the user chose, or 0 for none. Empty when the date decides.
+  ALTER TABLE items ADD COLUMN my_trip INTEGER;
+  `,
 ];
+
+/** The user said something about it: a place or a trip. It stays in the database when the photo is gone, because the photo can come back. */
+export const BY_HAND = '(my_lat IS NOT NULL OR my_trip IS NOT NULL)';
 
 /** Where an item is: the place that the user chose, or else the one in the photo. */
 export const PLACE = 'coalesce(my_lat, lat) AS lat, coalesce(my_lng, lng) AS lng, coalesce(my_town_id, town_id) AS town_id, coalesce(my_town, town) AS town';

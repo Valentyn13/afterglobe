@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 import { Icon, type IconName } from './Icon';
@@ -51,9 +51,26 @@ const SHEET = 560;
 
 type BottomProps = { title: string; body?: string; onClose: () => void; children?: ReactNode; /** Stays visible when the rest scrolls. */ footer?: ReactNode };
 
+/** How much of the screen the keyboard covers. The app goes behind it on both systems. */
+function useKeyboard() {
+  const { height } = useRoom();
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    // An iPhone says it before the keyboard moves, and Android only after that.
+    const [show, hide] = Platform.OS === 'ios' ? (['keyboardWillShow', 'keyboardWillHide'] as const) : (['keyboardDidShow', 'keyboardDidHide'] as const);
+    const listeners = [Keyboard.addListener(show, ({ endCoordinates }) => setTop(endCoordinates.screenY)), Keyboard.addListener(hide, () => setTop(null))];
+    return () => listeners.forEach(listener => listener.remove());
+  }, []);
+  return top == null ? 0 : Math.max(0, height - top);
+}
+
 /** Fills its own see-through screen: a dimmed background, and a sheet that slides up from the bottom. */
 export function BottomSheet({ title, body, onClose, children, footer }: BottomProps) {
-  const { height, width, insets } = useRoom();
+  const { height, width, insets, sideways } = useRoom();
+  const keyboard = useKeyboard();
+  // On its side, the phone has room for the keyboard and one line to type in, and for nothing else.
+  const typing = sideways && keyboard > 0;
+  const end = typing ? 8 : keyboard ? 18 : Math.max(insets.bottom - 8, 18);
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -67,24 +84,24 @@ export function BottomSheet({ title, body, onClose, children, footer }: BottomPr
   }, [slide]);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: keyboard }]}>
       <Pressable accessible={false} importantForAccessibility="no" onPress={onClose} style={styles.dim} />
       <Animated.View
         accessibilityViewIsModal
         style={[
           styles.bottom,
-          { width: Math.min(SHEET, width - insets.left - insets.right - 16), maxHeight: height - insets.top - 16, paddingBottom: Math.max(insets.bottom - 8, 18) },
+          { width: Math.min(SHEET, width - insets.left - insets.right - 16), maxHeight: height - insets.top - 16 - keyboard, paddingBottom: end },
           { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] },
         ]}>
         <View style={styles.bottomHeader}>
           <Txt accessibilityRole="header" kind="title" style={styles.grow}>{title}</Txt>
           <RoundButton icon="close" label={text.close} onPress={onClose} />
         </View>
-        <ScrollView alwaysBounceVertical={false} style={styles.scroll} contentContainerStyle={styles.bottomContent}>
-          {body && <Txt color="textSecondary">{body}</Txt>}
+        <ScrollView alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.bottomContent}>
+          {body && !typing && <Txt color="textSecondary">{body}</Txt>}
           {children}
         </ScrollView>
-        {footer && <View style={styles.footer}>{footer}</View>}
+        {footer && !typing && <View style={styles.footer}>{footer}</View>}
       </Animated.View>
     </View>
   );

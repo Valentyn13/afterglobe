@@ -20,7 +20,7 @@ import { thatFit, tooLong } from '../data/limits';
 import { clearPlace, setPlace, undoPlace, type Before } from '../data/placing';
 import { suggest } from '../data/suggest';
 import { townAt } from '../data/towns';
-import { globeView } from '../globe/view';
+import { globeView, widerFor } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, markShade, radius, TOUCH } from '../theme/theme';
@@ -81,7 +81,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
       const before = await setPlace(ids(), place);
       if (placing || inside) return setDone({ items, town: name, townId, before, area: inside });
       // Someone who only moves something sees it at its new place.
-      globeView.set({ year: null, goTo: place, landing: null, changed: words.moved(items.length, name) });
+      globeView.set({ ...widerFor(items), goTo: place, landing: null, changed: words.moved(items.length, name) });
       navigation.popTo('Tabs', { screen: 'Globe' });
     });
   const reset = () =>
@@ -186,7 +186,7 @@ function AfterPlacing({ done: { items, town, townId, before, area } }: { done: D
   if (kept.length) {
     const seeGlobe = () => {
       const landing = items.filter(({ id }) => kept.includes(id));
-      globeView.set({ year: null, goTo: { id: kept[0] }, landing: { items: landing, place: town }, changed: null });
+      globeView.set({ ...widerFor(landing), goTo: { id: kept[0] }, landing: { items: landing, place: town }, changed: null });
       navigation.popTo('Tabs', { screen: 'Globe' });
     };
     return (
