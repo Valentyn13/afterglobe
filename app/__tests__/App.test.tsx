@@ -244,7 +244,7 @@ describe('the globe', () => {
     expect(view().styleURL).toBeUndefined();
     expect(JSON.parse(view().styleJSON).layers).toHaveLength(1);
     // Waiting for the font would also hide the dots.
-    const numbers = () => app.root.find(item => (item.type as unknown) === 'SymbolLayer' && item.props.id === 'phoneCounts').props.style.visibility;
+    const numbers = () => app.root.find(item => (item.type as unknown) === 'SymbolLayer' && item.props.id.startsWith('phoneCounts')).props.style.visibility;
     expect(numbers()).toBe('none');
     expect(dots()).toBe(1);
     Object.assign(network, { isConnected: true, isInternetReachable: true });
@@ -1163,6 +1163,21 @@ describe('the globe', () => {
       tap('Unplaced, 1 photo has no location', 'Photo, …', 'Place on the map');
       expect(new Set(styles())).toEqual(new Set(['mapbox://styles/mapbox/outdoors-v12']));
       act(() => saveSettings({ look: 'dark' }));
+    });
+
+    test('how soon photos become one group is chosen in Profile and stays after a restart', async () => {
+      phone.add(Date.now());
+      await open({ grouping: 'late' });
+      expect(source().props.clusterRadius).toBe(28);
+      tap('Profile', 'Early');
+      expect(source().props.clusterRadius).toBe(56);
+      tap('Latest', 'Globe');
+      act(() => app.unmount());
+      act(() => { app = renderer.create(<App />); });
+      await wait();
+      expect(source().props.clusterRadius).toBe(18);
+      expect(dots()).toBe(1);
+      act(() => saveSettings({ grouping: 'late' }));
     });
 
     test('the switch in Settings and the button on the globe are one setting', async () => {

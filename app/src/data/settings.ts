@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
+import type { Grouping } from '../globe/groups';
 import type { Look } from '../globe/looks';
 import type { text } from '../text';
 
@@ -24,6 +25,8 @@ export type Settings = {
   showPhonePhotos: boolean;
   /** Which map style the globe has. */
   look: Look;
+  /** How soon photos become one group when the user zooms out. */
+  grouping: Grouping;
   answers: Answers;
   /** The user closed the message about selected photos. */
   selectedPhotosSeen: boolean;
@@ -37,7 +40,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', grouping: 'late', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

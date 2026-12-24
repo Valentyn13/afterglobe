@@ -1,8 +1,15 @@
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { Dot, Item } from '../data/library';
 
-/** Groups that are closer than this on the screen become one. A kept picture is 61 wide. */
-export const GROUP_RADIUS = 56;
+/** How wide a kept picture is on the globe. */
+export const PICTURE = 55;
+
+/**
+ * How close groups can get before they become one, when the user zooms out. The map decides this only at whole
+ * zoom levels, so between them the distance on the screen is up to twice as large. Below 55, pictures can overlap.
+ */
+export const GROUPING = { early: 56, normal: 40, late: 28, latest: 18 };
+export type Grouping = keyof typeof GROUPING;
 
 /** From this zoom, a group is opened even when its photos are from more than one town. */
 const CLOSE_ENOUGH = 10;

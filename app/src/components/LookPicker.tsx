@@ -1,10 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import { saveSettings, useSettings } from '../data/settings';
+import { GROUPING, type Grouping } from '../globe/groups';
 import { LOOKS, type Look } from '../globe/looks';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 import { Card } from './Group';
 import { Press } from './Press';
+import { Segments } from './Segments';
 import { Tick } from './Tick';
 import { Txt } from './Txt';
 
@@ -35,6 +37,22 @@ export function LookPicker() {
   );
 }
 
+/** How soon photos become one group when the user zooms out. */
+export function GroupingPicker() {
+  const { grouping } = useSettings();
+  const { title, body, names } = text.profile.grouping;
+  const options = (Object.keys(GROUPING) as Grouping[]).map(id => ({ id, title: names[id] }));
+  return (
+    <Card style={styles.card}>
+      <View style={styles.words}>
+        <Txt accessibilityRole="header" kind="headline">{title}</Txt>
+        <Txt kind="footnote" color="textSecondary">{body}</Txt>
+      </View>
+      <Segments options={options} selected={grouping} onSelect={id => saveSettings({ grouping: id })} />
+    </Card>
+  );
+}
+
 /** Drawn here, because pictures of the real map may not be copied into the app. */
 function SmallGlobe({ look }: { look: Look }) {
   const { sea, land, ice } = PAINT[look];
@@ -57,6 +75,7 @@ const PAINT: Record<Look, { sea: string; land: string; ice: string }> = {
 
 const styles = StyleSheet.create({
   card: { padding: 16, paddingTop: 14, gap: 12 },
+  words: { gap: 4 },
   row: { flexDirection: 'row' },
   option: { flex: 1, alignItems: 'center', gap: 6 },
   ring: { padding: 4, borderRadius: radius.round, borderWidth: 2, borderColor: 'transparent' },

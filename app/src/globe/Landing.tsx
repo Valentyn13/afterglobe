@@ -6,12 +6,12 @@ import { pictureOf } from '../data/library';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 import { FLIGHT, middleOf } from './Globe';
+import { PICTURE } from './groups';
 import { globeView } from './view';
 
 /** Larger than on the globe at first, because they come from nearby. */
 const SIZE = 116;
 const MOST = 3;
-const ON_GLOBE = 61;
 const LATER = 130;
 const SHOWN = 6000;
 
@@ -52,7 +52,7 @@ export function Landing() {
             style={[
               styles.photo,
               { left: from.x - SIZE / 2, top: from.y - SIZE / 2 },
-              { transform: [{ translateX: go([side, to.x - from.x]) }, { translateY: go([0, to.y - from.y]) }, { scale: go([1, ON_GLOBE / SIZE]) }] },
+              { transform: [{ translateX: go([side, to.x - from.x]) }, { translateY: go([0, to.y - from.y]) }, { scale: go([1, PICTURE / SIZE]) }] },
             ]}>
             <PhotoImage photo={pictureOf(item)} style={styles.fill} />
           </Animated.View>
