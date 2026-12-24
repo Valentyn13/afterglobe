@@ -13,6 +13,7 @@ export type RootParams = {
   Email: { isNew: boolean };
   /** Asks for the code that was sent to it, at `sentAt`. */
   Code: { email: string; isNew: boolean; sentAt: number };
+  LogOut: undefined;
   PhotoAccess: undefined;
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   OlderPhotos: undefined;

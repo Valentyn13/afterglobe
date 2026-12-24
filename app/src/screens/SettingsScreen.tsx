@@ -26,6 +26,7 @@ export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfilePar
     <PushedScreen overTabBar title={words.title} onBack={navigation.goBack}>
       <Group>
         <Row title={words.account} value={account?.email} />
+        <Row danger title={text.account.logOut.button} onPress={() => root.navigate('LogOut')} />
       </Group>
       <Group heading={words.globe} note={access === 'none' ? words.accessOff : undefined}>
         <SwitchRow title={words.showPhonePhotos} on={showPhonePhotos} onChange={on => saveSettings({ showPhonePhotos: on })} />

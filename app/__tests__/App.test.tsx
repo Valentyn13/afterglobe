@@ -23,6 +23,7 @@ jest.mock('@supabase/supabase-js', () => {
   const auth = {
     signInWithOtp: jest.fn(async ({ email, options }: { email: string; options: { shouldCreateUser: boolean } }) => (email !== 'nobody@example.com' || options.shouldCreateUser ? { data: {}, error: null } : refuse('otp_disabled'))),
     verifyOtp: jest.fn(async ({ email, token }: { email: string; token: string }) => (token === '482913' ? { data: { user: { ...user, email } }, error: null } : refuse('otp_expired', 403))),
+    signOut: jest.fn(async (): Promise<object> => ({ error: null })),
     getSession: jest.fn(async (): Promise<object> => ({ data: { session: { user } }, error: null })),
   };
   return { auth, createClient: () => ({ auth }) };
@@ -1617,7 +1618,7 @@ describe('a phone on its side', () => {
 });
 
 describe('the account', () => {
-  const server: Record<'signInWithOtp' | 'verifyOtp' | 'getSession', jest.Mock> = require('@supabase/supabase-js').auth;
+  const server: Record<'signInWithOtp' | 'verifyOtp' | 'signOut' | 'getSession', jest.Mock> = require('@supabase/supabase-js').auth;
   const field = (name: string) => app.root.findAll(item => typeof item.props.onChangeText === 'function' && item.props.accessibilityLabel === name).pop()!;
   const type = async (name: string, typed: string) => {
     act(() => { field(name).props.onChangeText(typed); });
@@ -1753,6 +1754,38 @@ describe('the account', () => {
     expect(getSettings()).toMatchObject({ firstLaunchDone: true, firstLaunch: [] });
     tap('Profile', 'Settings');
     expect(page()).toContain('before@example.com');
+  });
+
+  test('logging out asks first, and the memories are there again after logging in', async () => {
+    await open({});
+    const before = dots();
+    tap('Profile', 'Settings', 'Log out');
+    expect(page()).toContain('Log out?');
+    tap('Stay logged in');
+    expect(getSettings().account).not.toBeNull();
+    expect(server.signOut).not.toHaveBeenCalled();
+    tap('Log out');
+    // Without internet it works too.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let answer = (_: object) => {};
+    server.signOut.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await press('Log out');
+    expect(server.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(titles()).toEqual(['Log in']);
+    expect(page()).not.toContain('olena@example.com');
+    expect(() => button('Back')).toThrow();
+    // A new login waits until the old one has ended, or it would end too.
+    await type('Email', 'again@example.com');
+    await press('Send code');
+    server.verifyOtp.mockClear();
+    await type('6-digit code', '482913');
+    expect(server.verifyOtp).not.toHaveBeenCalled();
+    answer({ error: { status: 0 } });
+    await wait();
+    warn.mockRestore();
+    expect(titles()[0]).toBe('Afterglobe');
+    expect(getSettings().account?.email).toBe('again@example.com');
+    expect(dots()).toBe(before);
   });
 
   test('the user stays logged in, also without internet, until the login has ended', async () => {

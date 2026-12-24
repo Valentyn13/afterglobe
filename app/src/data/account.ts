@@ -64,14 +64,28 @@ export async function sendCode(email: string, isNew: boolean): Promise<{ sentAt:
   return { sentAt: last.sentAt };
 }
 
+let leaving: Promise<void> | undefined;
+
 /** Logs in. The user stays logged in until they log out. */
 export async function enterCode(email: string, code: string): Promise<Problem | undefined> {
+  // Logging out must not end the new login.
+  await leaving;
   const answer = await ask(() => supabase().auth.verifyOtp({ email, token: code, type: 'email' }));
   if (answer.problem) return answer.problem;
   const { user } = answer.data;
   if (!user) return 'other';
   last = undefined;
   saveSettings({ account: { id: user.id, email: user.email ?? email } });
+}
+
+/** Logs out on this phone only, also without internet. The memories stay on the phone until uploads work: then they leave it, and the app warns first when something is not uploaded. */
+export function logOut() {
+  saveSettings({ account: null });
+  leaving = supabase()
+    .auth.signOut({ scope: 'local' })
+    // Without internet the server does not hear about it, but the keys are gone from the phone.
+    .then(({ error }) => { if (error) console.warn('The server did not log out', error); })
+    .catch(error => console.warn('Logging out did not finish', error));
 }
 
 /** After the login has ended, for example because the account is gone, the app asks to log in again. Without internet nothing changes. */

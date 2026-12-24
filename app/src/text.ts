@@ -53,6 +53,8 @@ export const text = {
     send: 'Send code',
     sending: 'Sending…',
     code: { title: 'Check your email', body: (email: string) => `We sent a 6-digit code to\n${email}`, label: '6-digit code', wait: (left: string) => `Send a new code in ${left}`, again: 'Send a new code', sent: 'We sent a new code. The old one no longer works.', confirm: 'Confirm', checking: 'Checking…' },
+    // When uploads work: the memories leave the phone and come back at the next login, with a warning when something is not uploaded.
+    logOut: { title: 'Log out?', body: 'Your memories stay on this phone. To see them again, log in with a code sent to your email.', button: 'Log out', keep: 'Stay logged in' },
     problems: {
       email: 'Check the email address.',
       noAccount: 'There is no account with this email. Check it, or create an account.',

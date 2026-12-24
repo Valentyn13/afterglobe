@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useNavigationState, useRoute } from '@react-navigation/native';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Image, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { text } from '../text';
@@ -16,7 +16,10 @@ const EARTH = { top: -60, ratio: 852 / 393 };
 /** A screen to type in, with the top of the Earth behind its title. Everything stays above the keyboard. */
 export function FormPage({ title, body, children, end }: { title: string; body: string; children: ReactNode; /** At the end of the screen. It makes room for the keyboard. */ end?: ReactNode }) {
   const { insets, width, height, padding, sideways } = useRoom(margin.firstLaunch);
-  const { goBack, canGoBack } = useNavigation();
+  const { goBack } = useNavigation();
+  const { key } = useRoute();
+  // After logging out this becomes the first screen. canGoBack would still see the globe behind it.
+  const isFirst = useNavigationState(state => state.routes[0].key === key);
   const keyboard = useKeyboard();
   const scroll = useRef<ScrollViewInstance>(null);
   // On its side, the phone has room for the keyboard and one line to type in, and for nothing else.
@@ -51,7 +54,7 @@ export function FormPage({ title, body, children, end }: { title: string; body: 
         </View>
         {!keyboard && end}
       </ScrollView>
-      {canGoBack() && !typing && (
+      {!isFirst && !typing && (
         <View style={[styles.back, { top: insets.top + TOP, left: padding.paddingLeft - margin.firstLaunch + margin.screen }]}>
           <RoundButton glass icon="back" label={text.back} onPress={goBack} />
         </View>

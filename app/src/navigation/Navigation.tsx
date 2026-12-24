@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { BesideTabBar, TabBar } from '../components/TabBar';
 import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
-import { CodeScreen, EmailScreen } from '../screens/AccountScreens';
+import { CodeScreen, EmailScreen, LogOutSheet } from '../screens/AccountScreens';
 import { FilterSheet } from '../screens/FilterSheet';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
 import { HiddenAreaScreen, HiddenAreasScreen, RemoveAreaSheet } from '../screens/HiddenAreaScreens';
@@ -110,6 +110,7 @@ export function Navigation() {
             <Root.Screen name="HiddenArea" component={HiddenAreaScreen} options={draggable} />
             <Root.Screen name="RemoveArea" component={RemoveAreaSheet} options={sheet} />
             <Root.Screen name="RemoveKept" component={RemoveKeptSheet} options={sheet} />
+            <Root.Screen name="LogOut" component={LogOutSheet} options={sheet} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="Filter" component={FilterSheet} options={sheet} />
             <Root.Screen name="Trip" component={TripScreen} />

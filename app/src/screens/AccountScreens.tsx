@@ -5,8 +5,9 @@ import { Button } from '../components/Button';
 import { Field, type TypeIn } from '../components/Field';
 import { FormPage } from '../components/FormPage';
 import { Press } from '../components/Press';
+import { BottomSheet } from '../components/Sheet';
 import { Txt } from '../components/Txt';
-import { cleanEmail, CODE_LENGTH, enterCode, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
+import { cleanEmail, CODE_LENGTH, enterCode, logOut, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
 import { getSettings, saveSettings } from '../data/settings';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -178,7 +179,26 @@ export function CodeScreen({ navigation, route }: NativeStackScreenProps<RootPar
   );
 }
 
+/** Asks before logging out. After that, the log in screen opens by itself. See Navigation. */
+export function LogOutSheet({ navigation }: NativeStackScreenProps<RootParams, 'LogOut'>) {
+  const say = words.logOut;
+  return (
+    <BottomSheet
+      title={say.title}
+      body={say.body}
+      onClose={navigation.goBack}
+      footer={
+        <View style={styles.buttons}>
+          <Button danger kind="quiet" title={say.button} onPress={logOut} />
+          <Button title={say.keep} onPress={navigation.goBack} />
+        </View>
+      }
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  buttons: { gap: 10 },
   label: { marginTop: 24, marginBottom: 6 },
   field: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: colors.separator },
   wrong: { borderColor: colors.danger, borderWidth: 1.5 },
