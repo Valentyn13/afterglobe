@@ -15,6 +15,7 @@ import MapPinOff from 'lucide-react-native/icons/map-pin-off';
 import Pause from 'lucide-react-native/icons/pause';
 import Play from 'lucide-react-native/icons/play';
 import Plus from 'lucide-react-native/icons/plus';
+import Search from 'lucide-react-native/icons/search';
 import User from 'lucide-react-native/icons/user';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
 import X from 'lucide-react-native/icons/x';
@@ -39,6 +40,7 @@ const icons = {
   pause: Pause,
   play: Play,
   plus: Plus,
+  search: Search,
   tick: Check,
   unplaced: MapPinOff,
   user: User,

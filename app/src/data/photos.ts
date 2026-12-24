@@ -2,7 +2,8 @@ import { Linking, Platform } from 'react-native';
 import { getPermissionsAsync, presentPermissionsPicker, requestPermissionsAsync } from 'expo-media-library';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import PhotoIndex, { type LibraryItem } from '../../modules/photo-index';
-import { database, queue, write } from './database';
+import { areaAt, readAreas } from './areas';
+import { database, PLACE, queue, write } from './database';
 import { DAY } from './dates';
 import { createStore } from './store';
 import { townAt } from './towns';
@@ -110,7 +111,7 @@ async function readChanges(known: Known, places: boolean) {
   // A photo that left the trash, or was not finished during the last check, is only in "updated".
   const belongs = inside([{ from: known.start, until: 0 }, ...(await donePeriods())]);
   const newIds = new Set(added.map(item => item.id));
-  const others = [...updated.filter(item => !belongs(item)), ...(await search(rows.filter(row => row.kept && deleted.has(row.phone_id!))))];
+  const others = [...updated.filter(item => !belongs(item)), ...(await search(rows.filter(row => stays(row) && deleted.has(row.phone_id!))))];
   const ids = new Set([...added, ...updated, ...others].map(item => item.id));
 
   await write(async txn => {
@@ -184,7 +185,7 @@ let readingPeriod: { id: number; scan: number; stopped: boolean } | null = null;
 
 /**
  * Reads older photos and puts them on the globe. What is already there is not read twice.
- * Returns how many photos the period has, or null when nothing was read or the user stopped it.
+ * Returns how many photos the period has, without the ones in hidden areas, or null when nothing was read or the user stopped it.
  */
 export const addPeriod = (from: number, until: number) =>
   inTurn(async () => {
@@ -194,7 +195,10 @@ export const addPeriod = (from: number, until: number) =>
     const { lastInsertRowId: id } = await write(txn => txn.runAsync('INSERT INTO periods ("from", until, done) VALUES (?, ?, 0)', from, until));
     await readPeriods(PhotoIndex.hasLocationAccess());
     if (!(await db.getFirstAsync('SELECT id FROM periods WHERE id = ?', id))) return null;
-    return db.getFirstAsync<{ found: number; placed: number }>('SELECT count(*) AS found, count(lat) AS placed FROM items WHERE phone_id IS NOT NULL AND taken_at >= ? AND taken_at < ?', from, until);
+    const areas = await readAreas(db);
+    const items = await db.getAllAsync<{ lat: number | null; lng: number }>(`SELECT ${PLACE} FROM items WHERE phone_id IS NOT NULL AND taken_at >= ? AND taken_at < ?`, from, until);
+    const shown = items.filter(({ lat, lng }) => lat == null || !areaAt(areas, { lat, lng }));
+    return { found: shown.length, placed: shown.filter(({ lat }) => lat != null).length };
   });
 
 /** Stops reading, and takes back what was already added. */
@@ -231,7 +235,7 @@ async function readPeriods(places: boolean) {
     readingPeriod = null;
     await write(async txn => {
       if (stopped) {
-        await txn.runAsync('DELETE FROM items WHERE period_id = ? AND NOT is_new AND id NOT IN (SELECT item_id FROM kept)', period.id);
+        await txn.runAsync('DELETE FROM items WHERE period_id = ? AND NOT is_new AND my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept)', period.id);
         await txn.runAsync('DELETE FROM periods WHERE id = ?', period.id);
       } else {
         await txn.runAsync('UPDATE periods SET done = 1 WHERE id = ?', period.id);
@@ -301,8 +305,10 @@ async function add(items: LibraryItem[], places: boolean, periodId?: number) {
 
 // ---------------------------------------------------------------- Matching
 
-type Row = { id: number; phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number; bytes: number | null; kept: number };
-const ROWS = 'SELECT id, phone_id, video, taken_at, width, height, seconds, bytes, item_id IS NOT NULL AS kept FROM items LEFT JOIN kept ON item_id = id';
+type Row = { id: number; phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number; bytes: number | null; kept: number; placed: number };
+/** It stays in the database when the photo is gone: a kept memory, or a place that the user chose. The photo can come back. */
+const stays = ({ kept, placed }: Row) => kept || placed;
+const ROWS = 'SELECT id, phone_id, video, taken_at, width, height, seconds, bytes, item_id IS NOT NULL AS kept, my_lat IS NOT NULL AS placed FROM items LEFT JOIN kept ON item_id = id';
 
 type Merge = {
   /** What the app knew. A photo in here that was not found again is gone from the phone. */
@@ -325,7 +331,7 @@ async function merge(txn: SQLiteDatabase, { rows, items, others, places, idsChan
   const { pairs, lost, left } = match(rows, [...others, ...items], idsChanged);
 
   const gone = JSON.stringify(lost.filter(row => row.phone_id).map(row => row.id));
-  await txn.runAsync('DELETE FROM items WHERE id IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT item_id FROM kept)', gone);
+  await txn.runAsync('DELETE FROM items WHERE id IN (SELECT value FROM json_each(?)) AND my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept)', gone);
   await txn.runAsync('UPDATE items SET phone_id = NULL WHERE id IN (SELECT value FROM json_each(?))', gone);
 
   // Two photos can have swapped ids, so first free the old ones.
@@ -381,7 +387,7 @@ function match(rows: Row[], items: LibraryItem[], idsChanged = false) {
     byLook.set(key, [...(byLook.get(key) ?? []), item]);
   }
   // Without a date, two photos look the same too easily.
-  const lost = others.sort((a, b) => b.kept - a.kept).filter(row => {
+  const lost = others.sort((a, b) => stays(b) - stays(a)).filter(row => {
     const item = row.taken_at != null && byLook.get(look(row, row.taken_at))?.shift();
     if (item) pair(row, item);
     return !item;

@@ -3,7 +3,6 @@ import PhotoIndex from '../../modules/photo-index';
 import { database, queue, write } from './database';
 import { LIMITS, tooLong, type Used } from './limits';
 import { changed } from './photos';
-import { townAt } from './towns';
 
 export type Refusal = 'full' | 'long' | 'noPlace';
 export type KeepResult = {
@@ -19,7 +18,7 @@ type Row = { phone_id: string | null; video: number; seconds: number; lat: numbe
 /** After this many failures one after another, the phone is full or offline, and the rest would fail too. */
 const GIVE_UP = 5;
 
-/** Keeping, moving and removing happen one after another, so two of them can't use the last free place. */
+/** Keeping and removing happen one after another, so two of them can't use the last free place. */
 const inTurn = queue();
 
 const used = async (db: SQLiteDatabase) =>
@@ -38,7 +37,7 @@ export const keepAll = (ids: number[], onStep: (done: number) => void = () => {}
           break;
         }
         onStep(i);
-        const item = await db.getFirstAsync<Row>('SELECT phone_id, video, seconds, items.lat, item_id IS NOT NULL AS kept FROM items LEFT JOIN kept ON item_id = id WHERE id = ?', id);
+        const item = await db.getFirstAsync<Row>('SELECT phone_id, video, seconds, coalesce(my_lat, lat) AS lat, item_id IS NOT NULL AS kept FROM items LEFT JOIN kept ON item_id = id WHERE id = ?', id);
         const why = item && !item.kept && refusal(item, await used(db));
         if (item?.kept) result.kept.push(id);
         else if (why) result.refused.push({ id, why });
@@ -90,12 +89,4 @@ export const removeKept = (id: number) =>
     });
     changed();
     if (preview) await PhotoIndex.deletePreview(preview);
-  });
-
-/** Gives kept memories another place. It changes only Afterglobe, not the photos. */
-export const moveKept = (ids: number[], lat: number, lng: number) =>
-  inTurn(async () => {
-    const town = townAt(lat, lng);
-    await write(txn => txn.runAsync('UPDATE kept SET lat = ?, lng = ?, town_id = ?, town = ? WHERE item_id IN (SELECT value FROM json_each(?))', lat, lng, town.id, town.name, JSON.stringify(ids)));
-    changed();
   });

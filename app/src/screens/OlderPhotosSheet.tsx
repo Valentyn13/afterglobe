@@ -44,7 +44,7 @@ function MorePhotos({ body, button, onPress }: { body: string; button: string; o
 
 function ChoosePeriod() {
   const { goBack } = useNavigation();
-  const { periods } = useLibrary();
+  const { periods, areas } = useLibrary();
   const { placing, reading } = photoStatus.use();
   const { added } = globeView.use();
   const [by, setBy] = useState<By>('year');
@@ -79,7 +79,7 @@ function ChoosePeriod() {
       footer={
         placing ? (
           <View style={styles.placing}>
-            <Progress title={text.globe.placing} done={reading?.done ?? 0} total={reading?.total ?? 0} />
+            <Progress title={text.globe.placing} done={reading?.done ?? 0} total={reading?.total ?? 0} quiet={areas.length > 0} />
             <Button small kind="quiet" title={words.stop} onPress={stopPeriod} />
           </View>
         ) : (

@@ -10,7 +10,8 @@ jest.mock('../modules/photo-index', () => ({ __esModule: true, get default() { r
 jest.mock('../src/data/settings', () => ({ useSettings: () => ({}) }));
 
 const phone = mockPhone;
-const { keepAll, moveKept, removeKept } = require('../src/data/keeping') as typeof Keeping;
+const { keepAll, removeKept } = require('../src/data/keeping') as typeof Keeping;
+const { setPlace } = require('../src/data/placing') as typeof import('../src/data/placing');
 const { checkPhotos } = require('../src/data/photos') as typeof Photos;
 const { database } = require('../src/data/database') as typeof import('../src/data/database');
 const { readLibrary } = require('../src/data/library') as typeof import('../src/data/library');
@@ -169,7 +170,7 @@ test('a moved memory keeps its new place when its photo changes', async () => {
   await checkPhotos();
   const id = await idOf(name);
   await keepAll([id]);
-  await moveKept([id], 41.9, 12.49);
+  await setPlace([id], { lat: 41.9, lng: 12.49 });
   phone.edit(name, { lat: 50.45, lng: 30.52 });
   await checkPhotos();
   expect((await readLibrary()).dots).toMatchObject([{ id, lat: 41.9, lng: 12.49, town: 'Rome' }]);

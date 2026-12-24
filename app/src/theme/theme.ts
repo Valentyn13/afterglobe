@@ -32,6 +32,8 @@ export const colors = {
   track: 'rgba(255, 255, 255, 0.26)',
   emptyTick: 'rgba(5, 8, 15, 0.25)',
   emptyTickEdge: 'rgba(255, 255, 255, 0.45)',
+  /** Inside the circle of a hidden area. */
+  circle: 'rgba(255, 255, 255, 0.16)',
   dim: 'rgba(0, 0, 0, 0.58)',
   moreShade: 'rgba(0, 0, 0, 0.5)',
   skyLow: '#17325E',

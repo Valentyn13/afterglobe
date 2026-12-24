@@ -4,7 +4,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
  * Each entry moves the database one version forward. Never change an entry that users already have:
  * add a new one at the end.
  */
-const VERSIONS = [
+export const VERSIONS = [
   `
   -- A photo or video. The app has its own id, because Android can change the id of a photo.
   CREATE TABLE items (
@@ -63,7 +63,26 @@ const VERSIONS = [
     places INTEGER -- Whether the app could read places then.
   );
   `,
+  `
+  -- The place that the user chose. It wins over the one in the photo. Before, only a kept memory could have one.
+  ALTER TABLE items ADD COLUMN my_lat REAL;
+  ALTER TABLE items ADD COLUMN my_lng REAL;
+  ALTER TABLE items ADD COLUMN my_town_id TEXT;
+  ALTER TABLE items ADD COLUMN my_town TEXT;
+  UPDATE items SET my_lat = kept.lat, my_lng = kept.lng, my_town_id = kept.town_id, my_town = kept.town FROM kept WHERE item_id = items.id AND kept.lat IS NOT NULL;
+  CREATE TABLE kept_without_place (
+    item_id INTEGER PRIMARY KEY REFERENCES items (id),
+    kept_at REAL NOT NULL,
+    preview TEXT NOT NULL -- A file name in the preview folder.
+  );
+  INSERT INTO kept_without_place SELECT item_id, kept_at, preview FROM kept;
+  DROP TABLE kept;
+  ALTER TABLE kept_without_place RENAME TO kept;
+  `,
 ];
+
+/** Where an item is: the place that the user chose, or else the one in the photo. */
+export const PLACE = 'coalesce(my_lat, lat) AS lat, coalesce(my_lng, lng) AS lng, coalesce(my_town_id, town_id) AS town_id, coalesce(my_town, town) AS town';
 
 let opening: Promise<SQLiteDatabase> | undefined;
 

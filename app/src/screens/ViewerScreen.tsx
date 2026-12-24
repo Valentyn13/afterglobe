@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { VideoPlayer } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -46,9 +46,11 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
   const item: Item | undefined = items[at];
 
   const empty = !items.length;
+  // The last one can also disappear while another screen is open, for example when it moves into a hidden area.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (empty && navigation.isFocused()) navigation.goBack();
-  }, [empty, navigation]);
+    if (empty && focused) navigation.goBack();
+  }, [empty, focused, navigation]);
 
   const toggle = useCallback(() => setControls(shown => !shown), []);
   const renderItem = useCallback(
@@ -80,7 +82,7 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
           <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
             <RoundButton glass icon="back" label={text.back} onPress={navigation.goBack} />
             <View style={styles.names}>
-              <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1}>{item.town}</Txt>
+              <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1}>{item.town || words.noPlace}</Txt>
               <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.6}>{item.takenAt == null ? words.noDate : formatDayAndTime(item.takenAt)}</Txt>
             </View>
             {item.cover && <Tick state="kept" />}
@@ -231,29 +233,41 @@ function useClip({ phoneId }: Item, active: boolean) {
 
 function Actions({ item }: { item: Item }) {
   const { navigate } = useNavigation();
-  const { keptPhotos, keptVideos } = useLibrary();
+  const { used, areas } = useLibrary();
   const limited = photoStatus.use().access === 'limited';
   const { keep, progress, failed } = useKeep();
   if (isMadeUp(item)) return <Notice {...text.keep.madeUp} />;
+  const move = () => navigate('PlaceOnMap', { items: [item.id] });
+  if (item.lat == null) return <Button title={words.place} onPress={move} />;
   if (item.cover) {
     return (
       <>
         {!item.phoneId && <Notice icon="imageOff" {...words.onlyCopy(item.video, limited)} />}
         <SideBySide>
-          <Button kind="quiet" title={words.move} onPress={() => navigate('PlaceOnMap', { items: [item.id] })} style={styles.move} />
+          <Button kind="quiet" title={words.move} onPress={move} style={styles.move} />
           <Button kind="quiet" title={words.remove} onPress={() => navigate('RemoveKept', { id: item.id })} style={styles.remove} />
         </SideBySide>
       </>
     );
   }
-  if (tooLong(item)) return <Notice {...text.keep.long(formatLength(item.seconds))} />;
+  if (tooLong(item)) {
+    return (
+      <>
+        <Notice {...text.keep.long(formatLength(item.seconds))} />
+        <Button kind="quiet" title={words.move} onPress={move} />
+      </>
+    );
+  }
   const kind = item.video ? 'videos' : 'photos';
-  const full = !roomLeft({ photos: keptPhotos, videos: keptVideos })[kind];
+  const full = !roomLeft(used)[kind];
   return (
     <>
-      {full && <Notice {...text.keep.full(item.video, LIMITS[kind])} />}
+      {full && <Notice {...text.keep[areas.length ? 'fullHidden' : 'full'](item.video, LIMITS[kind])} />}
       {failed.length > 0 && <Notice kind="error" {...text.keep.failed(1)} />}
-      <Button kind="kept" title={progress ? text.keep.keeping : failed.length ? text.tryAgain : text.keep.button(0)} disabled={!!progress || full} onPress={() => { keep([item]); }} />
+      <SideBySide>
+        <Button kind="quiet" title={words.move} disabled={!!progress} onPress={move} style={styles.move} />
+        <Button kind="kept" title={progress ? text.keep.keeping : failed.length ? text.tryAgain : text.keep.button(0)} disabled={!!progress || full} onPress={() => { keep([item]); }} style={styles.remove} />
+      </SideBySide>
     </>
   );
 }

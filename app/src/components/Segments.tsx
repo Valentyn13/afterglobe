@@ -17,7 +17,7 @@ export function Segments<Id extends string>({ options, selected, onSelect }: Pro
           hitSlop={{ top: 6, bottom: 6 }}
           onPress={() => onSelect(id)}
           style={[styles.segment, id === selected && styles.selected]}>
-          <Txt kind="footnoteStrong" color={id === selected ? 'textPrimary' : 'textSecondary'} maxFontSizeMultiplier={1.6} numberOfLines={1}>
+          <Txt kind="footnoteStrong" color={id === selected ? 'textPrimary' : 'textSecondary'} maxFontSizeMultiplier={options.length > 3 ? 1.3 : 1.6} numberOfLines={1}>
             {title}
           </Txt>
         </Press>

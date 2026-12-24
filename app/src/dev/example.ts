@@ -1,4 +1,4 @@
-import { MADE_UP, type Item, type Library, type Picture } from '../data/library';
+import { MADE_UP, type Dot, type Library, type Picture } from '../data/library';
 
 export const PHOTOS = {
   street: require('../../assets/photos/lviv-evening-street.jpg'),
@@ -29,8 +29,9 @@ export const EXAMPLE: Library = {
     { id: 'lviv', place: 'Lviv', when: '14 from today', items: NEW.lviv },
     { id: 'rome', place: 'Rome', when: '6 from yesterday', items: NEW.rome },
   ],
-  unplaced: 6,
-  hiddenAreas: 1,
+  used: { photos: 22, videos: 3 },
+  unplaced: many('', 0, 0, 6).map(item => ({ ...item, id: MADE_UP + 200 + item.id, townId: '', lat: null, lng: null })),
+  areas: [{ id: 1, name: 'Home', lat: 49.8, lng: 24.1, meters: 500 }],
   dots: [
     ...NEW.lviv,
     ...NEW.rome,
@@ -48,6 +49,6 @@ export const EXAMPLE: Library = {
   version: 0,
 };
 
-function many(town: string, lat: number, lng: number, amount: number, cover?: Picture): Item[] {
+function many(town: string, lat: number, lng: number, amount: number, cover?: Picture): Dot[] {
   return Array.from({ length: amount }, (_, i) => ({ id: MADE_UP + Math.round(Math.abs(lng) * 1000) + i, phoneId: null, video: false, seconds: 0, lat: lat + (i % 7) / 1000, lng: lng + (i % 5) / 1000, townId: town.toLowerCase(), town, takenAt: Date.UTC(2026, town === 'Lviv' ? 8 : 5, 1) - i * 1000, year: 2026, cover, photo: PHOTOS.street }));
 }

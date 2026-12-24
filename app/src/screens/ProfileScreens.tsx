@@ -22,7 +22,7 @@ const SECRET_TAPS = 7;
 const hiddenCount = (count: number) => (count ? String(count) : undefined);
 
 export function ProfileScreen({ navigation }: Props<'Profile'>) {
-  const { keptPhotos, keptVideos, hiddenAreas } = useLibrary();
+  const { keptPhotos, keptVideos, areas } = useLibrary();
   const { testOptions } = useSettings();
   const words = text.profile;
   return (
@@ -32,10 +32,11 @@ export function ProfileScreen({ navigation }: Props<'Profile'>) {
           <Txt accessibilityRole="header" kind="headline" style={styles.keptTitle}>{words.kept}</Txt>
           <LimitBar title={words.photos} value={words.used(keptPhotos, LIMITS.photos)} used={keptPhotos} limit={LIMITS.photos} />
           <LimitBar title={words.videos} value={words.used(keptVideos, LIMITS.videos)} used={keptVideos} limit={LIMITS.videos} />
+          {areas.length > 0 && <Txt kind="footnote" color="textSecondary">{words.hiddenCount}</Txt>}
         </Card>
         <Group>
           <Row title={words.settings} onPress={() => navigation.navigate('Settings')} />
-          <Row title={words.hiddenAreas} value={hiddenCount(hiddenAreas)} onPress={() => navigation.navigate('HiddenAreas')} />
+          <Row title={words.hiddenAreas} value={hiddenCount(areas.length)} onPress={() => navigation.navigate('HiddenAreas')} />
         </Group>
         <Group>
           <Row title={words.help} onPress={() => navigation.navigate('Help')} />
@@ -84,13 +85,13 @@ function DevelopmentRows() {
 export function SettingsScreen({ navigation }: Props<'Settings'>) {
   const root = useNavigation();
   const { showPhonePhotos } = useSettings();
-  const { hiddenAreas } = useLibrary();
+  const { areas } = useLibrary();
   const words = text.settings;
   return (
     <PushedScreen overTabBar title={words.title} onBack={navigation.goBack}>
       <Group heading={words.globe}>
         <SwitchRow title={words.showPhonePhotos} on={showPhonePhotos} onChange={on => saveSettings({ showPhonePhotos: on })} />
-        <Row title={text.hiddenAreas.title} value={hiddenCount(hiddenAreas)} onPress={() => navigation.navigate('HiddenAreas')} />
+        <Row title={text.hiddenAreas.title} value={hiddenCount(areas.length)} onPress={() => navigation.navigate('HiddenAreas')} />
         <Row title={words.access} onPress={changeAccess} />
         <Row title={text.addOlder} onPress={() => root.navigate('OlderPhotos')} />
       </Group>
@@ -99,14 +100,6 @@ export function SettingsScreen({ navigation }: Props<'Settings'>) {
         <Row title={words.privacy} onPress={() => navigation.navigate('Privacy')} />
         <Row title={words.aboutApp} onPress={() => navigation.navigate('About')} />
       </Group>
-    </PushedScreen>
-  );
-}
-
-export function HiddenAreasScreen({ navigation }: Props<'HiddenAreas'>) {
-  return (
-    <PushedScreen overTabBar title={text.hiddenAreas.title} onBack={navigation.goBack}>
-      <EmptyState icon="eyeOff" {...text.hiddenAreas.empty} />
     </PushedScreen>
   );
 }
