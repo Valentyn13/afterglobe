@@ -14,6 +14,8 @@ export type TileProps = {
   large?: boolean;
   /** What the picture is, for screen readers. For example "Photo, 14 May 2025". */
   label: string;
+  /** What holding it does, for screen readers. */
+  hint?: string;
   /** Empty means that it can be selected, and off that it can't. */
   state?: 'normal' | 'empty' | 'off' | 'selected' | 'kept';
   /** The length of a video. */
@@ -27,12 +29,15 @@ export type TileProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+/** A little shorter than normal, because holding is the way to keep a photo. */
+const HOLD = 350;
+
 export const formatLength = (seconds: number) => {
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function PhotoTile({ photo, large, label, state = 'normal', seconds, previewOnly, more, onPress, onLongPress, style }: TileProps) {
+export function PhotoTile({ photo, large, label, hint, state = 'normal', seconds, previewOnly, more, onPress, onLongPress, style }: TileProps) {
   const says = [
     label,
     state === 'kept' && text.tile.kept,
@@ -46,8 +51,9 @@ export function PhotoTile({ photo, large, label, state = 'normal', seconds, prev
       accessible
       accessibilityRole={onPress ? 'button' : 'image'}
       accessibilityLabel={says.filter(Boolean).join(', ')}
+      accessibilityHint={hint}
       accessibilityState={{ selected: state === 'selected' }}
-      {...(onPress && { onPress, onLongPress })}
+      {...(onPress && { onPress, onLongPress, delayLongPress: HOLD })}
       style={[styles.tile, state === 'off' && styles.off, style]}>
       <PhotoImage photo={photo} large={large} style={styles.fill} />
       {(state === 'selected' || state === 'kept') && <View style={[styles.edge, state === 'kept' ? styles.kept : styles.selected]} />}

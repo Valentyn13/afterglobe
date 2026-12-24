@@ -2,6 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, View } from 'react-native';
 import { Card, Group, LimitBar, Row, SwitchRow } from '../components/Group';
+import { LookPicker } from '../components/LookPicker';
 import { TabScreen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { refreshLibrary, useLibrary } from '../data/library';
@@ -27,6 +28,7 @@ export function ProfileScreen({ navigation }: NativeStackScreenProps<ProfilePara
           <LimitBar title={words.videos} value={words.used(keptVideos, LIMITS.videos)} used={keptVideos} limit={LIMITS.videos} />
           {areas.length > 0 && <Txt kind="footnote" color="textSecondary">{words.hiddenCount}</Txt>}
         </Card>
+        <LookPicker />
         <Group>
           <Row title={words.settings} onPress={() => navigation.navigate('Settings')} />
           <Row title={words.hiddenAreas} value={hiddenCount(areas.length)} onPress={() => navigation.navigate('HiddenAreas')} />

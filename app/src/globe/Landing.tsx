@@ -73,6 +73,17 @@ export function LandingNotice() {
   return landing && <Notice kind="kept" icon="tick" title={text.keep.done(landing.items.length, landing.place)} />;
 }
 
+/** "Removed from Lviv", after the user changed something and came back to the globe. It goes away by itself. */
+export function ChangedNotice() {
+  const { changed } = globeView.use();
+  useEffect(() => {
+    if (!changed) return;
+    const timer = setTimeout(() => globeView.set({ changed: null }), SHOWN);
+    return () => clearTimeout(timer);
+  }, [changed]);
+  return changed && <Notice icon="tick" title={changed} />;
+}
+
 const styles = StyleSheet.create({
   photo: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: radius.photo * 2, borderWidth: 4, borderColor: colors.kept, overflow: 'hidden', backgroundColor: colors.surfaceRaised },
   fill: { width: '100%', height: '100%' },

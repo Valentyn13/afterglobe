@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import { FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Group, Row } from '../components/Group';
-import { Header, PushedScreen } from '../components/Screen';
+import { Header, PushedScreen, useHeaderSpace } from '../components/Screen';
 import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
 import type { ProfileParams } from '../navigation/routes';
@@ -55,10 +55,10 @@ function Reading({ title, parts, onBack, children }: { title: string; parts: Par
 
 export function LicensesScreen({ navigation }: Props<'Licenses'>) {
   const bottom = useTabBarSpace();
+  const top = useHeaderSpace();
   const { packages } = readLicenses();
   return (
     <View style={styles.screen}>
-      <Header title={text.credits.licenses} onBack={navigation.goBack} />
       <FlatList
         data={packages}
         keyExtractor={({ name, on }) => name + on}
@@ -68,21 +68,22 @@ export function LicensesScreen({ navigation }: Props<'Licenses'>) {
           </View>
         )}
         ListHeaderComponent={<Txt color="textSecondary" style={styles.note}>{text.credits.softwareNote}</Txt>}
-        contentContainerStyle={{ paddingBottom: bottom }}
+        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
       />
+      <Header over title={text.credits.licenses} onBack={navigation.goBack} />
     </View>
   );
 }
 
 export function LicenseScreen({ navigation, route }: Props<'License'>) {
   const bottom = useTabBarSpace();
+  const top = useHeaderSpace();
   const { packages, texts } = readLicenses();
   const { name, license, text: id, url } = packages[route.params.index];
   // One text has 115,000 letters, so it is a list. The files end each line where a computer screen would, and have signs that only a computer needs.
   const paragraphs = useMemo(() => (id == null ? [] : texts[id].replace(/^#+ |^```.*$|^[-=]{3,}$/gm, '').split(/\n\s*\n/).map(paragraph => paragraph.trim().replace(/\s*\n\s*/g, ' ')).filter(Boolean)), [texts, id]);
   return (
     <View style={styles.screen}>
-      <Header title={text.credits.license} onBack={navigation.goBack} />
       <FlatList
         data={paragraphs}
         keyExtractor={(_, index) => String(index)}
@@ -94,8 +95,9 @@ export function LicenseScreen({ navigation, route }: Props<'License'>) {
             {url && <Button kind="quiet" title={text.credits.readOnline} onPress={() => { Linking.openURL(url).catch(console.warn); }} style={styles.online} />}
           </View>
         }
-        contentContainerStyle={{ paddingBottom: bottom }}
+        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
       />
+      <Header over title={text.credits.license} onBack={navigation.goBack} />
     </View>
   );
 }

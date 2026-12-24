@@ -3,22 +3,22 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
 import type { Dot } from '../data/library';
+import { useSettings } from '../data/settings';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
 import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, GROUP_RADIUS, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from './groups';
+import { LOOKS } from './looks';
 import { useCovers } from './useCovers';
 import { globeView } from './view';
 
 Mapbox.setAccessToken(MAPBOX_KEY);
 Mapbox.setTelemetryEnabled(false);
 
-export const MAP_STYLE = 'mapbox://styles/mapbox/dark-v11';
-
 type Place = { center: [lng: number, lat: number]; zoom: number };
 const WHOLE_GLOBE: Place = { center: [15, 50], zoom: 1 };
 /** Close enough to see the countries around a photo. */
-const near = ({ lng, lat }: Dot, zoom = 2): Place => ({ center: [lng, lat], zoom });
+const near = ({ lng, lat }: { lng: number; lat: number }, zoom = 2): Place => ({ center: [lng, lat], zoom });
 /** Close enough to see where a new memory is. */
 const MEMORY_ZOOM = 5;
 
@@ -66,18 +66,20 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
 
   useEffect(() => {
     const memory = goTo && 'id' in goTo && dots.find(({ id, cover }) => cover && id === goTo.id);
-    const wanted = memory || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
+    const place = goTo && 'lat' in goTo ? goTo : null;
+    const wanted = memory || place || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
     // The first photos can also arrive while the whole globe is on the screen.
     const first = !target.first && !touched.current ? newest(dots) : null;
     const next = wanted || first;
     if (!next) return;
     if (wanted) globeView.set({ goTo: null });
-    const place = near(next, memory ? MEMORY_ZOOM : undefined);
-    setTarget({ ...place, first: true });
-    fly(place);
+    const to = near(next, memory || place ? MEMORY_ZOOM : undefined);
+    setTarget({ ...to, first: true });
+    fly(to);
   }, [dots, goTo, target.first, fly]);
 
-  const { ready, plain, noFont, events } = useMapStart(offline);
+  const styleURL = LOOKS[useSettings().look];
+  const { ready, plain, noFont, events } = useMapStart(offline, styleURL);
 
   // A check for an open bug in Mapbox. See looksBlank.
   const [checks, setChecks] = useState(0);
@@ -122,7 +124,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
       <MapView
         ref={map}
         style={styles.map}
-        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL: MAP_STYLE })}
+        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL })}
         projection="globe"
         scaleBarEnabled={false}
         // North stays up, so the user can't lose their way.
@@ -166,11 +168,19 @@ export function Nudge() {
 }
 
 /** Follows how the map loads, and picks a map that works without internet. */
-function useMapStart(offline: boolean) {
+function useMapStart(offline: boolean, styleURL: string) {
   const openedAt = useRef(Date.now()).current;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fontFailed, setFontFailed] = useState(false);
+  const [look, setLook] = useState(styleURL);
+  if (look !== styleURL) {
+    // Another style loads like the first one, and it can fail in the same way.
+    setLook(styleURL);
+    setReady(false);
+    setFailed(false);
+    setFontFailed(false);
+  }
   const plain = offline && failed && !ready;
   useEffect(() => {
     // An error during the start can fix itself, so wait before telling the user.

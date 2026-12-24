@@ -19,7 +19,7 @@ export type RootParams = {
   /** A map with a circle. Without an id it adds an area. */
   HiddenArea: { id?: number };
   RemoveArea: { id: number };
-  /** Everything from one town, or only `items`. With `choose`, the user is selecting from the start. */
+  /** Everything from one town, or only `items`. With `choose` it comes from New: the way on leads to the globe. */
   Place: { id: string; name: string; items?: number[]; choose?: boolean };
   /** See GlobeRestScreen. */
   GlobeRest: undefined;
@@ -27,7 +27,8 @@ export type RootParams = {
   GlobeLog: undefined;
   /** All of `ids`, starting at `id`. */
   Viewer: { ids: number[]; id: number };
-  RemoveKept: { id: number };
+  /** After removing, the user sees its place on the globe. With `stay` they stay where they were. */
+  RemoveKept: { id: number; stay?: boolean };
   /** Development only. */
   Parts: undefined;
   /** Development only. */

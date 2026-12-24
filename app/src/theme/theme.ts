@@ -65,5 +65,8 @@ export const radius = { photo: 12, card: 16, answerPhoto: 18, notice: 22, newCar
 /** Side margins: 24 on first-launch screens, 16 elsewhere. */
 export const margin = { firstLaunch: 24, screen: 16 };
 
+/** Around white marks, so they also show on a light map. */
+export const markShade = '0 0 4px rgba(0, 0, 0, 0.7)';
+
 /** The smallest area that is easy to tap. */
 export const TOUCH = 44;

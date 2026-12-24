@@ -123,8 +123,10 @@ test('every screen opens from where the user looks for it, and Back returns', as
   visit(['Add older photos'], 'Add older photos', ['Close']);
   visit(['All years'], 'Show photos from', ['Close']);
   visit(['Unplaced, 6 photos have no location'], 'Unplaced', ['Back']);
-  visit(['Choose in Lviv'], 'Choose photos', ['Cancel']);
-  visit(['New, 20 new items', 'Choose in Lviv'], 'Choose photos', ['Cancel']);
+  visit(['Choose in Lviv'], 'Lviv', ['Back']);
+  tap('New, 20 new items', 'Choose in Lviv');
+  button('Keep all 14');
+  tap('Back');
   visit(['6 photos have no locationPlace them on the map to keep them'], 'Unplaced', ['Back']);
   visit(['Memories', 'Lisbon8 kept, May to June 2025'], 'Lisbon', []);
   tap('Photo, Lisbon, …');
@@ -574,22 +576,23 @@ describe('the globe', () => {
     beforeEach(() => {
       phone.full = false;
       phone.previews.clear();
-      globeView.set({ landing: null });
+      globeView.set({ landing: null, changed: null });
     });
 
     test('from New: choose, keep, and the globe flies to them. They stay after a restart', async () => {
       const ids = await takeNew();
       tap('New, 3 new items', 'Choose in Lviv');
-      expect(() => tap('Keep')).toThrow('turned off');
-      tap('Select all');
-      expect(titles()).toContain('3 selected');
-      tap(label('Photo', 5));
-      map.flights = [];
-      tap('Keep 2');
+      expect(() => button('See on the globe')).toThrow();
+      hold(label('Photo', 6));
+      hold(label('Photo', 7));
       await wait();
       expect(await kept()).toEqual([ids[1], ids[2]]);
-      expect(titles()).not.toContain('Kept memories');
+      expect(page()).toContain('3 photos and videos, 2 kept');
+      map.flights = [];
+      tap('See on the globe');
+      await wait();
       expect(page()).toContain('2 kept in Lviv');
+      expect(() => button('See on the globe')).toThrow();
       expect(map.flights[map.flights.length - 1]).toMatchObject({ centerCoordinate: [24.03, 49.84], zoomLevel: 5 });
       await wait();
       expect(page()).not.toContain('2 kept in Lviv');
@@ -616,41 +619,99 @@ describe('the globe', () => {
 
     test('a failed copy keeps nothing, says so, and Try again works', async () => {
       const [id] = await takeNew();
-      tap('New, 3 new items', 'Choose in Lviv', label('Photo', 5));
+      tap('New, 3 new items', 'Choose in Lviv');
       phone.full = true;
       jest.spyOn(console, 'warn').mockImplementation(() => {});
-      tap('Keep 1');
+      hold(label('Photo', 5));
       await wait();
       expect(await kept()).toEqual([]);
       expect(page()).toContain('This could not be kept');
-      expect(titles()).toContain('1 selected');
+      expect(page()).not.toContain('1 kept');
       phone.full = false;
       tap('Try again');
       await wait();
       expect(await kept()).toEqual([id]);
-      expect(page()).toContain('1 kept in Lviv');
+      expect(page()).not.toContain('This could not be kept');
+      expect(page()).toContain('3 photos and videos, 1 kept');
     });
 
-    test('in a place: hold to select, a long video says why not, and kept ones come first', async () => {
+    test('in a place: a tap opens, holding keeps and takes off at once, and nothing jumps away', async () => {
       const ids = [phone.add(at(1)), phone.add(at(2), { video: true, seconds: 84 }), phone.add(at(3), { video: true, seconds: 20 })];
       await open({});
       await openTown();
-      expect(titles()).toContain('Lviv');
+      const order = () => app.root.findAll(item => /^(Photo|Video), Lviv/.test(item.props.accessibilityLabel ?? '') && !!item.props.onLongPress && !!item.props.accessibilityHint).map(item => item.props.accessibilityLabel);
+      const before = order();
+      expect(before.length).toBeGreaterThan(2);
+      expect(() => button('Select')).toThrow();
       expect(page()).toContain('3 photos and videos');
       hold(label('Photo', 1));
-      expect(titles()).toContain('1 selected');
-      tap(label('Video', 2));
+      // The tick is there before the copy is saved.
+      button('Photo, Lviv, Yesterday, 00:01, kept');
+      await wait();
+      expect(await kept()).toEqual([ids[0]]);
+      expect(page()).toContain('3 photos and videos, 1 kept');
+      expect(order().map(name => name.replace(', kept', ''))).toEqual(before);
+      hold(label('Photo', 1));
+      await wait();
+      expect(await kept()).toEqual([]);
+      expect(phone.previews.size).toBe(0);
+      expect(order()).toEqual(before);
+      expect(titles()).toEqual(['Afterglobe', 'Lviv']);
+      hold(label('Video', 2));
       expect(page()).toContain('This video is 1:24 long\nYou can keep videos of up to 1 minute.');
-      expect(titles()).toContain('1 selected');
-      tap('Select all');
-      expect(titles()).toContain('2 selected');
-      tap('Keep 2');
+      tap(label('Photo', 1));
+      button('Keep');
+      expect(page()).toContain('Yesterday, 00:01');
+    });
+
+    test('Keep all keeps what can be kept, and one tap takes it back', async () => {
+      const ids = [phone.add(at(1)), phone.add(at(2), { video: true, seconds: 84 }), phone.add(at(3), { video: true, seconds: 20 })];
+      await open({});
+      await openTown();
+      tap('Keep all 2');
       await wait();
       expect(await kept()).toEqual([ids[0], ids[2]]);
-      expect(page()).toContain('3 photos and videos, 2 kept');
-      expect(titles().slice(-3)).toEqual(['Lviv', 'Kept memories', 'On your phone']);
-      // Only the long video is left, and it can't be selected.
-      expect(() => button('Select')).toThrow();
+      // Only the long video is left.
+      expect(() => button('Keep…')).toThrow();
+      tap('Undo');
+      await wait();
+      expect(await kept()).toEqual([]);
+      button('Keep all 2');
+    });
+
+    test('holding a memory without its original asks first, and stays on the screen', async () => {
+      const [gone] = [phone.add(at(1)), phone.add(at(2))];
+      await open({});
+      await openTown();
+      hold(label('Photo', 1));
+      await wait();
+      phone.delete(gone);
+      await act(checkPhotos);
+      await wait();
+      hold(label('Photo', 1));
+      expect(page()).toContain('This is the only copy, and you cannot get it back.');
+      tap('Keep it');
+      expect(await kept()).toHaveLength(1);
+      hold(label('Photo', 1));
+      tap('Remove the only copy');
+      await wait();
+      expect(await kept()).toEqual([]);
+      expect(titles()).toEqual(['Afterglobe', 'Lviv']);
+    });
+
+    test('with phone photos turned off, one that was taken off can be kept again', async () => {
+      const [id] = [phone.add(at(1)), phone.add(at(2))];
+      await open({});
+      await openTown();
+      hold(label('Photo', 1));
+      await wait();
+      act(() => saveSettings({ showPhonePhotos: false }));
+      hold(label('Photo', 1));
+      await wait();
+      expect(await kept()).toEqual([]);
+      hold(label('Photo', 1));
+      await wait();
+      expect(await kept()).toEqual([id]);
     });
 
     test('over the limit: it says how many still fit, and selects them', async () => {
@@ -661,15 +722,16 @@ describe('the globe', () => {
       const ids = [phone.add(at(5)), phone.add(at(6)), phone.add(at(7))];
       await act(checkPhotos);
       await wait();
-      tap('New, 3 new items', 'Choose in Lviv', 'Select all');
+      tap('New, 3 new items', 'Choose in Lviv', 'Keep all 3');
       expect(page()).toContain('You can keep 2 more photos');
-      expect(() => tap('Keep 3')).toThrow('turned off');
-      tap('Select what fits', 'Keep 2');
+      expect((await kept()).length).toBe(498);
+      tap('Keep what fits');
       await wait();
       expect((await kept()).sort()).toEqual([...before, ids[2], ids[1]].sort());
-      tap('New, 1 new item', 'Choose in Lviv', label('Photo', 5));
-      expect(page()).toContain('You can keep no more photos');
-      tap('Cancel', label('Photo', 5));
+      hold(label('Photo', 5));
+      expect(page()).toContain('You have kept 500 photos');
+      expect(await kept()).toHaveLength(500);
+      tap(label('Photo', 5));
       expect(page()).toContain('You have kept 500 photos');
       expect(() => tap('Keep')).toThrow('turned off');
       phone.batchSize = 2;
@@ -678,9 +740,8 @@ describe('the globe', () => {
     test('the viewer: keep, move, and remove after a question', async () => {
       const id = phone.add(at(1));
       await open({});
+      // With one photo there is no list in between.
       await openTown();
-      tap(label('Photo', 1));
-      await wait();
       expect(page()).toContain('Yesterday, 00:01');
       tap('Keep');
       await wait();
@@ -693,15 +754,27 @@ describe('the globe', () => {
       const [place] = await (await database()).getAllAsync<{ lat: number; lng: number; town: string }>('SELECT my_lat AS lat, my_lng AS lng, my_town AS town FROM items');
       expect(place).toMatchObject({ lat: 41.9, town: 'Rome' });
       expect(place.lng).toBeCloseTo(12.49);
-      expect(titles()).toContain('Rome');
+      // Moving is done, so the user sees it at its new place.
+      expect(titles()).toEqual(['Afterglobe']);
+      expect(map.flights.pop()).toMatchObject({ centerCoordinate: [expect.closeTo(12.49), 41.9], zoomLevel: 5 });
+      await openTown();
       tap('Remove from globe');
       expect(page()).toContain('It stays on your phone.');
       tap('Keep it');
       expect(await kept()).toEqual([id]);
+      map.flights = [];
+      act(() => globeView.set({ changed: null }));
       tap('Remove from globe', 'Remove');
-      await wait();
+      await act(() => jest.advanceTimersByTimeAsync(1000));
       expect(await kept()).toEqual([]);
-      button('Keep');
+      // Back on the globe, at the place that it left, and nothing offers to keep it again.
+      expect(titles()).toEqual(['Afterglobe']);
+      expect(() => button('Keep')).toThrow();
+      expect(map.flights).toHaveLength(1);
+      expect(map.flights[0]).toMatchObject({ centerCoordinate: [expect.closeTo(12.49), 41.9], zoomLevel: 5 });
+      expect(page()).toContain('Removed from Rome');
+      await act(() => jest.advanceTimersByTimeAsync(7000));
+      expect(page()).not.toContain('Removed from Rome');
       expect(phone.previews.size).toBe(0);
     });
 
@@ -709,7 +782,6 @@ describe('the globe', () => {
       const id = phone.add(at(1));
       await open({});
       await openTown();
-      tap(label('Photo', 1));
       tap('Keep');
       await wait();
       phone.delete(id);
@@ -728,8 +800,6 @@ describe('the globe', () => {
       phone.add(at(1), { video: true, seconds: 20 });
       await open({});
       await openTown();
-      tap(label('Video', 1));
-      await wait();
       const videos = () => app.root.findAll(item => (item.type as unknown) === 'VideoView');
       expect(videos()).toHaveLength(0);
       tap('Play');
@@ -739,10 +809,10 @@ describe('the globe', () => {
 
     test('test photos cannot be kept', async () => {
       await open({ examplePhotos: true });
-      tap('Choose in Lviv', 'Select all', 'Keep 14');
+      tap('Choose in Lviv', 'Keep all 14');
       await wait();
       expect(page()).toContain('These are test photos');
-      tap('Cancel');
+      tap('Back');
       expect(await kept()).toEqual([]);
     });
   });
@@ -770,7 +840,7 @@ describe('the globe', () => {
       map.asked = [];
       map.flights = [];
       phone.previews.clear();
-      globeView.set({ landing: null });
+      globeView.set({ landing: null, changed: null });
     });
 
     test('300 photos from many days get one place in a few steps, and can go back', async () => {
@@ -778,7 +848,10 @@ describe('the globe', () => {
       await open({});
       tap('Unplaced, 300 photos have no location');
       expect(page()).toContain('300 photos and videos have no location');
-      tap('Select', 'Select all', 'Place 300 on the map');
+      expect(() => button('Select')).toThrow();
+      act(() => { button('Photo, Yesterday…').props.onLongPress(); });
+      expect(titles()).toContain('1 selected');
+      tap('Select all', 'Place 300 on the map');
       // Nothing is known about the place, so there is nothing to confirm yet.
       expect(titles()).toContain('Where was this?');
       expect(() => tap('Place 300 here')).toThrow('turned off');
@@ -841,8 +914,14 @@ describe('the globe', () => {
       tap('Move');
       await drag(48.86, 2.35);
       await tapAnd('Move here');
-      expect(titles()).toContain('Paris');
       expect((await rows())[0].my_town).toBe('Paris');
+      expect(titles()).toEqual(['Afterglobe']);
+      const [dot] = source().props.shape.features;
+      map.leaves = [];
+      map.zoom = 12;
+      await act(() => source().props.onPress({ features: [dot], coordinates: { longitude: 2.35, latitude: 48.86 } }));
+      await wait();
+      expect(titles()).toContain('Paris');
       tap('Move');
       await tapAnd('Take off the map');
       expect(titles()).toContain('No location');
@@ -857,14 +936,17 @@ describe('the globe', () => {
       map.zoom = 12;
       await act(() => source().props.onPress({ features: [{ type: 'Feature', properties: { ...dot.properties, point_count: 3, townMin: dot.properties.town, townMax: dot.properties.town }, geometry: dot.geometry }], coordinates: { longitude: 24, latitude: 49 } }));
       await wait();
-      tap('Select', 'Select all', 'Move');
+      tap('Move photos to another place');
+      expect(titles()).toContain('Choose photos');
+      tap('Select all', 'Move 3');
       await drag(41.9, 12.49);
-      await tapAnd('Move 3 here');
+      map.flights = [];
+      tap('Move 3 here');
+      await act(() => jest.advanceTimersByTimeAsync(1000));
       expect((await rows()).map(row => row.my_town)).toEqual(['Rome', 'Rome', 'Rome']);
-      // They are not in this place any more, so its screen does not show them or offer to keep them.
-      expect(titles()).not.toContain('3 selected');
-      expect(() => tap('Keep 3')).toThrow();
-      expect(app.root.findAll(item => String(item.props.accessibilityLabel).startsWith('Photo, '))).toHaveLength(0);
+      expect(titles()).toEqual(['Afterglobe']);
+      expect(page()).toContain('3 moved to Rome');
+      expect(map.flights.pop()!.centerCoordinate[1]).toBeCloseTo(41.9);
     });
 
     test('a photo placed or moved into a hidden area disappears, says so, and can come back', async () => {
@@ -902,8 +984,10 @@ describe('the globe', () => {
       await act(checkPhotos);
       await wait();
       // One is kept, and two are new.
-      tap('Choose in Lviv', `Photo, Lviv, Yesterday, 00:07…`);
-      await tapAnd('Keep 1');
+      tap('Choose in Lviv');
+      act(() => { button('Photo, Lviv, Yesterday, 00:07…').props.onLongPress(); });
+      await wait();
+      await tapAnd('See on the globe');
       expect(page()).toContain('1 kept in 1 place');
       tap('Profile', 'Hidden areas');
       expect(titles()).toContain('No hidden areas');
@@ -958,11 +1042,11 @@ describe('the globe', () => {
       phone.add(at(6), { lat: 41.9, lng: 12.49 });
       await act(checkPhotos);
       await wait();
-      tap('Choose in Rome', 'Select all');
+      tap('Choose in Rome', 'Keep all 2');
       expect(page()).toContain('There is no room for all of these');
       expect(page()).not.toMatch(/1 more|499|500/);
-      tap('Select what fits');
-      await tapAnd('Keep 1');
+      await tapAnd('Keep what fits');
+      await tapAnd('See on the globe');
       expect(page()).toContain('1 kept in 1 place');
       tap('New, 1 new item', 'Photo, Rome, Yesterday, 00:05');
       await wait();
@@ -1058,6 +1142,27 @@ describe('the globe', () => {
       tap('Profile');
       expect(page()).toContain('500 of 500');
       expect(page()).toContain('50 of 50');
+    });
+
+    test('the globe view is chosen in Profile, for every map, and stays after a restart', async () => {
+      const styles = () => app.root.findAll(item => (item.type as unknown) === 'MapView').map(item => item.props.styleURL);
+      const checked = () => ['Dark', 'Night', 'Color'].filter(name => button(name).props.accessibilityState.checked);
+      phone.add(Date.now(), { lat: undefined, lng: undefined });
+      await open({ look: 'dark' });
+      expect(styles()).toEqual(['mapbox://styles/mapbox/dark-v11']);
+      tap('Profile');
+      expect(checked()).toEqual(['Dark']);
+      tap('Night');
+      expect(checked()).toEqual(['Night']);
+      expect(styles()).toEqual(['mapbox://styles/mapbox/navigation-night-v1']);
+      tap('Color', 'Globe');
+      act(() => app.unmount());
+      act(() => { app = renderer.create(<App />); });
+      await wait();
+      expect(styles()).toEqual(['mapbox://styles/mapbox/outdoors-v12']);
+      tap('Unplaced, 1 photo has no location', 'Photo, …', 'Place on the map');
+      expect(new Set(styles())).toEqual(new Set(['mapbox://styles/mapbox/outdoors-v12']));
+      act(() => saveSettings({ look: 'dark' }));
     });
 
     test('the switch in Settings and the button on the globe are one setting', async () => {

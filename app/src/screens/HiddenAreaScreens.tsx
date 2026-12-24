@@ -18,7 +18,7 @@ import { townAt } from '../data/towns';
 import { newest } from '../globe/groups';
 import type { ProfileParams, RootParams } from '../navigation/routes';
 import { text } from '../text';
-import { colors, margin } from '../theme/theme';
+import { colors, margin, markShade } from '../theme/theme';
 
 const words = text.hiddenAreas;
 const NAME = 40;
@@ -161,9 +161,9 @@ export function RemoveAreaSheet({ navigation, route }: NativeStackScreenProps<Ro
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  name: { marginTop: 12, marginHorizontal: margin.screen },
-  circle: { position: 'absolute', borderWidth: 2, borderColor: colors.white, backgroundColor: colors.circle },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.white },
+  name: { marginVertical: 12, marginHorizontal: margin.screen },
+  circle: { position: 'absolute', borderWidth: 2, borderColor: colors.white, backgroundColor: colors.circle, boxShadow: markShade },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.white, boxShadow: markShade },
   where: { gap: 4 },
   sizes: { gap: 8 },
   half: { flex: 1 },

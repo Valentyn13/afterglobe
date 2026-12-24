@@ -7,7 +7,7 @@ import { Notice, Progress } from '../components/Messages';
 import { PhotoImage } from '../components/PhotoImage';
 import { PlacePicker, STREETS, UnderMap, type Picker } from '../components/PlacePicker';
 import { Press } from '../components/Press';
-import { Header } from '../components/Screen';
+import { Header, useHeaderSpace } from '../components/Screen';
 import { Count } from '../components/RoundButton';
 import { SideBySide } from '../components/Sheet';
 import { Txt } from '../components/Txt';
@@ -22,7 +22,7 @@ import { townAt } from '../data/towns';
 import { globeView } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
-import { colors, radius, TOUCH } from '../theme/theme';
+import { colors, markShade, radius, TOUCH } from '../theme/theme';
 
 const words = text.placeOnMap;
 const PIN = 56;
@@ -36,6 +36,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const items = useItems(route.params.items);
   const { dots, areas } = useLibrary();
   const picker = useRef<Picker>(null);
+  const top = useHeaderSpace();
   const [first] = useState<Item | undefined>(items[0]);
   const placing = first?.lat == null;
   const suggestions = useMemo(() => (placing ? suggest(items, dots) : []), [placing, items, dots]);
@@ -72,9 +73,10 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
       const { id: townId, name } = townAt(place.lat, place.lng);
       const inside = areaAt(areas, place);
       const before = await setPlace(ids(), place);
-      // Someone who only moves something sees it at its new place. Everything else needs a word.
-      if (placing || inside) setDone({ items, town: name, townId, before, area: inside });
-      else navigation.goBack();
+      if (placing || inside) return setDone({ items, town: name, townId, before, area: inside });
+      // Someone who only moves something sees it at its new place.
+      globeView.set({ year: null, goTo: place, landing: null, changed: words.moved(items.length, name) });
+      navigation.popTo('Tabs', { screen: 'Globe' });
     });
   const reset = () =>
     run(async () => {
@@ -90,9 +92,9 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const n = done?.items.length ?? items.length;
   return (
     <View style={styles.screen}>
-      <Header title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} />
       <PlacePicker
         ref={picker}
+        top={top}
         start={start}
         searching={searching}
         onSearching={setSearching}
@@ -137,6 +139,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
           )}
         </UnderMap>
       )}
+      <Header over title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} />
     </View>
   );
 }
@@ -174,7 +177,7 @@ function AfterPlacing({ done: { items, town, townId, before, area } }: { done: D
   if (kept.length) {
     const seeGlobe = () => {
       const landing = items.filter(({ id }) => kept.includes(id));
-      globeView.set({ year: null, goTo: { id: kept[0] }, landing: { items: landing, place: town } });
+      globeView.set({ year: null, goTo: { id: kept[0] }, landing: { items: landing, place: town }, changed: null });
       navigation.popTo('Tabs', { screen: 'Globe' });
     };
     return (
@@ -221,8 +224,8 @@ const styles = StyleSheet.create({
   kept: { borderColor: colors.kept },
   photo: { width: '100%', height: '100%' },
   count: { top: -7, right: -7, alignItems: 'flex-end' },
-  stem: { width: 2, height: STEM, backgroundColor: colors.white },
-  point: { width: POINT, height: POINT, borderRadius: POINT / 2, backgroundColor: colors.white },
+  stem: { width: 2, height: STEM, backgroundColor: colors.white, boxShadow: markShade },
+  point: { width: POINT, height: POINT, borderRadius: POINT / 2, backgroundColor: colors.white, boxShadow: markShade },
   where: { gap: 4 },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   suggestion: { minHeight: TOUCH, maxWidth: '100%', paddingHorizontal: 16, borderRadius: radius.round, backgroundColor: colors.surfaceRaised, justifyContent: 'center' },

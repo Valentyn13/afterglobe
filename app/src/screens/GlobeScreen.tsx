@@ -19,9 +19,9 @@ import { useOffline } from '../data/useOffline';
 import { AddedNotice } from '../globe/AddedNotice';
 import { addOffered, closeRule, OfferSheet, RuleSheet, useFirstPhotos } from '../globe/FirstPhotos';
 import { Globe } from '../globe/Globe';
-import { Landing, LandingNotice } from '../globe/Landing';
+import { ChangedNotice, Landing, LandingNotice } from '../globe/Landing';
 import { globeView } from '../globe/view';
-import { chooseFrom, type RootParams } from '../navigation/routes';
+import { chooseFrom } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin, radius, TOUCH } from '../theme/theme';
 
@@ -36,16 +36,18 @@ export function GlobeScreen() {
   const aboveTabs = useTabBarSpace() - 10;
   const bottom = rule ? EDGE : aboveTabs;
   const { navigate } = useNavigation();
-  const { showPhonePhotos } = useSettings();
+  const { showPhonePhotos, look } = useSettings();
   const library = useLibrary();
   const { placing, reading } = photoStatus.use();
   const { failed } = globeView.use();
   const offline = useOffline();
   const [controls, setControls] = useState(TOUCH);
-  const open = (place: RootParams['Place']) => {
+  const open = (place: { id: string; name: string; items: number[] }) => {
     // The user does what the message says, so it is not needed any more.
     if (rule) closeRule();
-    navigate('Place', place);
+    // A list with one photo would only be one more step.
+    if (place.items.length === 1) navigate('Viewer', { ids: place.items, id: place.items[0] });
+    else navigate('Place', place);
   };
   const leave = useCallback(() => navigate('GlobeRest'), [navigate]);
   return (
@@ -56,7 +58,7 @@ export function GlobeScreen() {
       )}
       <Landing />
       {/* The names on the map must not mix with the title. */}
-      <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
+      <Fade stops={look === 'color' ? [[0, 0.94], [0.65, 0.84], [1, 0]] : [[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
         {/* The design shows only the progress while the first photos appear. */}
         {!(rule && placing) && (
@@ -73,6 +75,7 @@ export function GlobeScreen() {
         {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
         <AddedNotice />
         <LandingNotice />
+        <ChangedNotice />
       </View>
       <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }, rule && styles.atEdge]}>
         {rule ? <RuleSheet /> : <Message library={library} otherwise={<Controls library={library} />} />}
