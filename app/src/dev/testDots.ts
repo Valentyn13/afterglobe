@@ -1,4 +1,4 @@
-import { MADE_UP, type Dot, type Library } from '../data/library';
+import { MADE_UP, placesOf, type Dot, type Library } from '../data/library';
 
 export const TEST_DOTS = 20_000;
 export const TEST_MEMORIES = 500;
@@ -51,7 +51,7 @@ export function withTestDots(real: Library, dots: boolean, kept: boolean): Libra
   if (last?.real !== real || last.dots !== dots || last.kept !== kept) {
     photos ??= make(TEST_DOTS, 1, false);
     memories ??= make(TEST_MEMORIES, TEST_DOTS + 1, true);
-    last = { real, dots, kept, result: { ...real, dots: [...(dots ? photos : []), ...(kept ? memories : [])] } };
+    last = { real, dots, kept, result: { ...real, ...(kept && { keptPhotos: TEST_MEMORIES, keptVideos: 0, places: placesOf(memories) }), dots: [...(dots ? photos : []), ...(kept ? memories : [])] } };
   }
   return last.result;
 }

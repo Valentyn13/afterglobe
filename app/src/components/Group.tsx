@@ -33,8 +33,10 @@ type RowProps = { title: string; value?: string; danger?: boolean; onPress?: () 
 export function Row({ title, value, danger, onPress }: RowProps) {
   const content = (
     <>
-      <Txt color={danger ? 'danger' : 'textPrimary'} style={styles.title}>{title}</Txt>
-      {!!value && <Txt kind="subhead" color="textSecondary" style={styles.value}>{value}</Txt>}
+      <View style={styles.words}>
+        <Txt color={danger ? 'danger' : 'textPrimary'} style={styles.rowTitle}>{title}</Txt>
+        {!!value && <Txt kind="subhead" color="textSecondary">{value}</Txt>}
+      </View>
       {onPress && !danger && <Icon name="forward" size={18} color="quietIcon" />}
     </>
   );
@@ -80,9 +82,12 @@ const styles = StyleSheet.create({
   line: { height: 1, marginLeft: 16, backgroundColor: colors.separator },
   row: { minHeight: 49, paddingLeft: 16, paddingRight: 14, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   title: { flex: 1 },
-  value: { flexShrink: 1, textAlign: 'right' },
+  // When both do not fit on a line, as with large text, the value goes below the title.
+  words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+  // Not flexShrink: a single text that can also shrink never goes to a line of its own.
+  rowTitle: { flexGrow: 1, maxWidth: '100%' },
   limit: { gap: 5 },
-  limitText: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  limitText: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.separator },
   used: { height: 4, borderRadius: 2, backgroundColor: colors.kept },
 });

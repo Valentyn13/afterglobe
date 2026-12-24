@@ -14,7 +14,9 @@ import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { PhotoAccessScreen, WelcomeScreen } from '../screens/WelcomeScreen';
 import { PlaceOnMapScreen } from '../screens/PlaceOnMapScreen';
 import { PlaceScreen } from '../screens/PlaceScreen';
-import { AboutScreen, HelpScreen, PrivacyScreen, ProfileScreen, SettingsScreen } from '../screens/ProfileScreens';
+import { ProfileScreen } from '../screens/ProfileScreen';
+import { CreditsScreen, HelpScreen, LicenseScreen, LicensesScreen, PrivacyScreen } from '../screens/ReadingScreens';
+import { SettingsScreen } from '../screens/SettingsScreen';
 import { UnplacedScreen } from '../screens/UnplacedScreen';
 import { RemoveKeptSheet, ViewerScreen } from '../screens/ViewerScreen';
 import { YearMenuSheet } from '../screens/YearMenuSheet';
@@ -38,7 +40,9 @@ function ProfileStack() {
       <Profile.Screen name="HiddenAreas" component={HiddenAreasScreen} />
       <Profile.Screen name="Help" component={HelpScreen} />
       <Profile.Screen name="Privacy" component={PrivacyScreen} />
-      <Profile.Screen name="About" component={AboutScreen} />
+      <Profile.Screen name="Credits" component={CreditsScreen} />
+      <Profile.Screen name="Licenses" component={LicensesScreen} />
+      <Profile.Screen name="License" component={LicenseScreen} />
     </Profile.Navigator>
   );
 }

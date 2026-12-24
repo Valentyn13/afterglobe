@@ -116,6 +116,20 @@ describe('a place that the user chose', () => {
     expect(await placeOf(id)).toBe('Rome');
   });
 
+  test('stays when the test option shows the first launch again', async () => {
+    const chosen = phone.add(NOW - 100 * DAY, NOWHERE);
+    const other = phone.add(NOW - 90 * DAY);
+    await app.checkPhotos();
+    await app.addPeriod(NOW - 120 * DAY, NOW - 80 * DAY);
+    await app.setPlace([await idOf(chosen)], ROME);
+    await app.forgetPhotos();
+    await app.checkPhotos();
+    const { dots } = await app.readLibrary();
+    expect(dots.map(item => item.phoneId)).toEqual([chosen]);
+    expect(dots[0]).toMatchObject({ town: 'Rome', byHand: true });
+    expect(dots.map(item => item.phoneId)).not.toContain(other);
+  });
+
   test('stays when stopping a period would take the photo away', async () => {
     await app.checkPhotos();
     const names = [1, 2, 3, 4, 5, 6].map(i => phone.add(NOW - 100 * DAY + i, NOWHERE));

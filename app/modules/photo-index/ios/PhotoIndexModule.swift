@@ -75,7 +75,7 @@ public class PhotoIndexModule: Module {
       // The date is part of the name, so an edited photo gets a new picture.
       let changed = Int(asset.modificationDate?.timeIntervalSince1970 ?? 0)
       let name = id.replacingOccurrences(of: "/", with: "_") + "-\(changed)-\(size).jpg"
-      let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("pictures/\(name)")
+      let file = Self.pictures.appendingPathComponent(name)
       if !FileManager.default.fileExists(atPath: file.path) {
         do { try Self.write(await self.open(asset, size: size), to: file) } catch { return nil }
       }
@@ -109,6 +109,13 @@ public class PhotoIndexModule: Module {
     }
     AsyncFunction("deletePreview") { (name: String) async in
       try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
+    }
+
+    AsyncFunction("temporarySize") { () async -> Double in
+      Self.temporaryFiles().reduce(0) { $0 + Double((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+    AsyncFunction("clearTemporary") { () async in
+      for file in Self.temporaryFiles() { try? FileManager.default.removeItem(at: file) }
     }
 
     AsyncFunction("mapPicture") { (file: String) async throws -> String in
@@ -320,6 +327,15 @@ public class PhotoIndexModule: Module {
 
   private static let previews = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("previews", isDirectory: true)
+  /// Small copies of phone photos, so lists open fast. They can always be made again.
+  private static let pictures = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("pictures", isDirectory: true)
+
+  /// The small copies, and the slow motion videos that were made to play them.
+  private static func temporaryFiles() -> [URL] {
+    let files = { (folder: URL) in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [] }
+    return files(pictures) + files(FileManager.default.temporaryDirectory).filter { $0.pathExtension == "mov" }
+  }
 
   private static func ms(since start: CFAbsoluteTime) -> Int {
     Int((CFAbsoluteTimeGetCurrent() - start) * 1000)

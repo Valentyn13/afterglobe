@@ -16,10 +16,19 @@ export function TabScreen({ title, subtitle, children }: { title: string; subtit
   const bottom = useTabBarSpace();
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.tab, { paddingTop: insets.top + TOP, paddingBottom: bottom }]}>
-      <Txt accessibilityRole="header" kind="largeTitle">{title}</Txt>
-      {subtitle && <Txt kind="subhead" color="textSecondary" style={styles.subtitle}>{subtitle}</Txt>}
+      <TabTitle title={title} subtitle={subtitle} />
       {children}
     </ScrollView>
+  );
+}
+
+export function TabTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <>
+      {/* It is large already. Larger than this, "Memories" does not fit on a line of a small phone. */}
+      <Txt accessibilityRole="header" kind="largeTitle" maxFontSizeMultiplier={1.8}>{title}</Txt>
+      {subtitle && <Txt kind="subhead" color="textSecondary" style={styles.subtitle}>{subtitle}</Txt>}
+    </>
   );
 }
 
