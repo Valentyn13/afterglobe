@@ -8,6 +8,7 @@ import { count, type Used } from './limits';
 import { onGlobe, photoStatus, type Range } from './photos';
 import { useSettings } from './settings';
 import { createStore } from './store';
+import { readTrips, tripAt, type TripWithItems } from './trips';
 import { text } from '../text';
 
 /** A picture in a file, or a photo on the phone. */
@@ -34,6 +35,8 @@ export type Item = {
   located?: boolean;
   takenAt: number | null;
   year: number | null;
+  /** The id of its trip. */
+  trip?: number;
   /** Only for kept memories. */
   cover?: Picture;
   /** Only for made-up photos, which are not on the phone. */
@@ -65,23 +68,27 @@ export type Library = {
   dots: Dot[];
   /** The periods on the globe. */
   periods: Range[];
+  /** The active one first, and then from new to old. */
+  trips: TripWithItems[];
   /** Which version of photoStatus this shows. -1 before the database is read. */
   version: number;
 };
 
-const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos: 0 }, places: [], newCount: 0, newGroups: [], unplaced: [], areas: [], dots: [], periods: [], version: -1 };
+const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos: 0 }, places: [], newCount: 0, newGroups: [], unplaced: [], areas: [], dots: [], periods: [], trips: [], version: -1 };
 
 const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
 
-type Row = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number };
+type Row = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
 type KeptRow = Row & { preview: string };
 type PhoneRow = Row & { is_new: number };
-const COLUMNS = `id, phone_id, video, seconds, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located`;
+const COLUMNS = `id, phone_id, video, seconds, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
 
 export async function readLibrary(): Promise<Library> {
   const { access, version } = photoStatus.get();
   const db = await database();
   const areas = await readAreas(db);
+  const trips = await readTrips(db);
+  const toItem = (row: Row): Item => ({ ...itemOf(row), trip: tripAt(trips, row.taken_at, row.my_trip)?.id });
   const folder = PhotoIndex.previewFolder.replace(/\/$/, '');
   const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`)).map(row => ({ ...toItem(row), cover: { uri: `${folder}/${row.preview}` } }));
   // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
@@ -95,6 +102,8 @@ export async function readLibrary(): Promise<Library> {
   const placed = all.filter(shown);
   const fresh = placed.filter(({ id }) => isNew.has(id));
   const { photos: keptPhotos, videos: keptVideos } = count(kept);
+  const unplaced = all.filter(item => item.lat == null);
+  const inTrips = new Map(group([...kept, ...placed, ...unplaced].filter(({ trip }) => trip != null), ({ trip }) => String(trip)));
   return {
     keptPhotos,
     keptVideos,
@@ -107,10 +116,14 @@ export async function readLibrary(): Promise<Library> {
       when: text.new.from(items.length, items[0].takenAt == null ? text.dates.unknown : formatDay(items[0].takenAt)),
       items,
     })),
-    unplaced: all.filter(item => item.lat == null),
+    unplaced,
     areas,
     dots: [...placed, ...kept],
     periods: await onGlobe(),
+    trips: trips.map(trip => {
+      const items = (inTrips.get(String(trip.id)) ?? []).sort((a, b) => (b.takenAt ?? -Infinity) - (a.takenAt ?? -Infinity) || b.id - a.id);
+      return { ...trip, items, kept: items.filter(({ cover }) => cover).length };
+    }),
     version,
   };
 }
@@ -119,7 +132,7 @@ export async function readLibrary(): Promise<Library> {
 export const placesOf = (kept: Item[]): KeptPlace[] =>
   group(kept, item => item.townId).map(([id, items]) => ({ id, place: items[0].town, when: formatDates(items.map(item => item.takenAt)), kept: items.length, cover: pictureOf(items[0]) }));
 
-const toItem = (row: Row): Item => ({
+const itemOf = (row: Row): Item => ({
   id: row.id,
   phoneId: row.phone_id,
   video: !!row.video,

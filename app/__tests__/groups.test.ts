@@ -1,6 +1,6 @@
 import type { Dot } from '../src/data/library';
 import { dateOf, formatPeriod, lastSummer, lastYear } from '../src/data/dates';
-import { coverName, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from '../src/globe/groups';
+import { around, coverName, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from '../src/globe/groups';
 
 const DAY = 24 * 60 * 60 * 1000;
 const make = (id: number, facts: Partial<Dot> = {}): Dot => ({ id, phoneId: String(id), video: false, seconds: 0, lat: 0, lng: 0, townId: 'lviv', town: 'Lviv', takenAt: id * DAY, year: 1970, ...facts });
@@ -84,4 +84,32 @@ test.each([
   ['', dateOf(2026, 1, 1), [2025, 5], [2025, 8]],
 ])('the last summer in %s', (zone, now, from, until) => {
   expect(lastSummer(now, zone)).toEqual({ from: dateOf(from[0], from[1]), until: dateOf(until[0], until[1]) });
+});
+
+describe('the whole trip on the globe', () => {
+  const at = (lat: number, lng: number) => ({ lat, lng });
+
+  test('one town is close, and a larger trip is farther away', () => {
+    const town = around([at(41.9, 12.49), at(41.9, 12.49)]);
+    expect(town).toMatchObject({ zoom: 9 });
+    expect(town.lat).toBeCloseTo(41.9);
+    const country = around([at(45.46, 9.19), at(41.9, 12.49), at(40.85, 14.27)]);
+    const world = around([at(41.9, 12.49), at(35.68, 139.69)]);
+    expect(country.zoom).toBeGreaterThan(world.zoom);
+    expect(country.zoom).toBeLessThan(9);
+    expect(country.zoom).toBeGreaterThan(3);
+    expect(world.zoom).toBeGreaterThanOrEqual(1);
+  });
+
+  test('a town with many photos does not pull it to one side, and the date line does not either', () => {
+    const middle = around([...Array(500).fill(at(0, 0)), at(0, 20)]);
+    expect(middle.lng).toBeCloseTo(10);
+    const fiji = around([at(-18, 178), at(-18, -178)]);
+    expect(Math.abs(fiji.lng)).toBeCloseTo(180);
+    expect(fiji.zoom).toBeGreaterThan(3);
+  });
+
+  test('places on opposite sides still give a place to fly to', () => {
+    expect(around([at(0, 0), at(0, 180)])).toMatchObject({ lat: 0, lng: 0, zoom: 1 });
+  });
 });

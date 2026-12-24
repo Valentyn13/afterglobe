@@ -101,6 +101,38 @@ export function townOf({ properties }: Tapped) {
   return { id: [...townNumbers.keys()][number], name: townNames[number] };
 }
 
+/** From the middle of the screen to its nearest edge, without the controls. */
+const REACH = 140;
+/** A trip in one town shows the town and what is around it. */
+const CLOSEST = 9;
+const RADIANS = Math.PI / 180;
+
+/** Where the globe must be to show all of these. Around the 180th meridian it works too, because it does not compare degrees. */
+export function around(dots: { lat: number; lng: number }[]): { lat: number; lng: number; zoom: number } {
+  const points = dots.map(({ lat, lng }) => [Math.cos(lat * RADIANS) * Math.cos(lng * RADIANS), Math.cos(lat * RADIANS) * Math.sin(lng * RADIANS), Math.sin(lat * RADIANS)]);
+  // The middle between the outermost ones, so a town with many photos does not pull the globe to its side.
+  const [min, max] = [0, 1, 2].reduce<[number[], number[]]>(([low, high], axis) => {
+    let [least, most] = [Infinity, -Infinity];
+    for (const point of points) {
+      least = Math.min(least, point[axis]);
+      most = Math.max(most, point[axis]);
+    }
+    return [[...low, least], [...high, most]];
+  }, [[], []]);
+  const middle = min.map((value, axis) => (value + max[axis]) / 2);
+  const length = Math.hypot(...middle);
+  // They are all around the Earth, so no side shows all of them.
+  if (length < 0.01) return { ...dots[0], zoom: 1 };
+  const [x, y, z] = middle.map(value => value / length);
+  const lat = Math.asin(z) / RADIANS;
+  let nearestTo = 1;
+  for (const point of points) nearestTo = Math.min(nearestTo, point[0] * x + point[1] * y + point[2] * z);
+  const degrees = Math.max(0.001, Math.acos(Math.max(-1, nearestTo)) / RADIANS);
+  // At zoom 0 the whole Earth is 512 points wide at the equator, and each zoom makes it twice as large.
+  const zoom = Math.log2((REACH * 360 * Math.cos(lat * RADIANS)) / (512 * degrees));
+  return { lat, lng: Math.atan2(y, x) / RADIANS, zoom: Math.min(CLOSEST, Math.max(1, zoom)) };
+}
+
 /** The newest photo, or null when no photo has a date. */
 export const newest = (dots: Dot[]) => dots.reduce<Dot | null>((best, dot) => ((dot.takenAt ?? 0) > (best?.takenAt ?? 0) ? dot : best), null);
 

@@ -1,21 +1,21 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { EmptyState, Notice, Progress } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
-import { formatLength } from '../components/PhotoTile';
 import { BottomShade, Footer, Header, useHeaderSpace } from '../components/Screen';
+import { SideBySide } from '../components/Sheet';
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
-import { isMadeUp, useKeep } from '../components/useKeep';
+import { useHoldToKeep } from '../components/useHoldToKeep';
+import { isMadeUp } from '../components/useKeep';
 import { useRoom } from '../components/useRoom';
-import { keepAll, removeKept, type KeepResult } from '../data/keeping';
+import { useTripChosen } from '../components/tripChosen';
 import { formatDates, useLibrary, type Item } from '../data/library';
-import { count, LIMITS, roomLeft, thatFit, tooLong } from '../data/limits';
-import { photoStatus } from '../data/photos';
+import { tooLong } from '../data/limits';
 import { useSettings } from '../data/settings';
-import { globeView } from '../globe/view';
+import { globeView, widerFor } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 
@@ -24,8 +24,6 @@ const NONE: ReadonlySet<number> = new Set();
 /** Anything can move, also a long video. */
 const allOn = () => false;
 
-type Hint = { title: string; body?: string; error?: boolean; action?: { title: string; onPress: () => void } };
-
 /**
  * Everything from one place. The ticks show what is kept. A tap opens a photo, and holding it keeps it or takes it
  * off the globe right away, so there is no mode for that. Only moving many at once needs to know which ones first.
@@ -33,15 +31,11 @@ type Hint = { title: string; body?: string; error?: boolean; action?: { title: s
 export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Place'>) {
   const { id, name, items: ids, choose } = route.params;
   const { insets, padding } = useRoom();
-  const { dots, used, areas } = useLibrary();
+  const { dots, trips } = useLibrary();
   const { showPhonePhotos } = useSettings();
-  const { access } = photoStatus.use();
   /** The ones to move. Null when the user is not moving anything. */
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
-  const [hint, setHint] = useState<Hint | null>(null);
-  /** What the user just changed, until the library says the same. So the tick changes at once. */
-  const [wanted, setWanted] = useState<ReadonlyMap<number, boolean>>(new Map());
-  const { keep, progress, failed, clear } = useKeep();
+  const { isKept, change, keepThese, keepEverything, progress, failed, clear, hint, setHint } = useHoldToKeep();
   const top = useHeaderSpace();
   const [footerHeight, setFooterHeight] = useState(0);
 
@@ -65,23 +59,6 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
   }, [here, showPhonePhotos, choose, first, seen]);
   const sections = useMemo(() => [{ items: all }], [all]);
 
-  useEffect(() => {
-    setWanted(before => {
-      if (!before.size) return before;
-      const now = new Map(dots.map(item => [item.id, !!item.cover]));
-      const after = new Map([...before].filter(([one, kept]) => now.has(one) && now.get(one) !== kept));
-      return after.size === before.size ? before : after;
-    });
-  }, [dots, wanted]);
-  const isKept = useCallback((item: Item) => wanted.get(item.id) ?? !!item.cover, [wanted]);
-  const want = (item: Item, kept: boolean | null) =>
-    setWanted(before => {
-      const after = new Map(before);
-      if (kept == null) after.delete(item.id);
-      else after.set(item.id, kept);
-      return after;
-    });
-
   const kept = all.filter(isKept);
   const canKeep = all.filter(item => !isKept(item) && !tooLong(item));
   const moving = !!picked;
@@ -89,81 +66,12 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
   const stop = useCallback(() => {
     setHint(null);
     setPicked(null);
-  }, []);
+  }, [setHint]);
   useBack(moving, stop);
-
-  const isFull = (video: boolean): Hint => text.keep[areas.length ? 'fullHidden' : 'full'](video, LIMITS[video ? 'videos' : 'photos']);
-  /** Says why something was not kept. */
-  const explain = ({ refused }: KeepResult, items: Item[]) => {
-    const [one] = refused;
-    const item = one && items.find(other => other.id === one.id);
-    if (one?.why === 'noPlace') setHint(text.keep.noPlace);
-    if (one?.why === 'full' && item) setHint(isFull(item.video));
-  };
-
-  const change = async (item: Item) => {
-    if (busy || wanted.has(item.id)) return;
-    clear();
-    setHint(null);
-    if (isMadeUp(item)) return setHint(text.keep.madeUp);
-    if (item.cover) {
-      // Holding it again would not bring this one back, so the app asks first.
-      if (!item.phoneId || access === 'none') return navigation.navigate('RemoveKept', { id: item.id, stay: true });
-      want(item, false);
-      try {
-        await removeKept(item.id);
-        AccessibilityInfo.announceForAccessibility(words.removed);
-      } catch (error) {
-        console.warn('A memory could not be removed', error);
-        want(item, null);
-        setHint({ ...text.remove.failed, error: true });
-      }
-      return;
-    }
-    if (tooLong(item)) return setHint(text.keep.long(formatLength(item.seconds)));
-    if (!roomLeft(used)[item.video ? 'videos' : 'photos']) return setHint(isFull(item.video));
-    want(item, true);
-    const result = await keepAll([item.id]).catch((error): KeepResult => {
-      console.warn('A photo could not be kept', error);
-      return { kept: [], failed: [item.id], refused: [] };
-    });
-    if (result.kept.length) return AccessibilityInfo.announceForAccessibility(text.keep.done(1));
-    want(item, null);
-    if (result.failed.length) setHint({ ...text.keep.failed(1), error: true, action: { title: text.tryAgain, onPress: () => { change(item); } } });
-    else explain(result, [item]);
-  };
-
-  const keepThese = async (items: Item[]) => {
-    if (items.some(isMadeUp)) return setHint(text.keep.madeUp);
-    setHint(null);
-    const result = await keep(items);
-    explain(result, items);
-    // One tap changed many, so one tap can also take it back.
-    if (result.kept.length > 1 && !result.failed.length && !result.refused.length) setHint({ title: text.keep.done(result.kept.length), action: { title: words.undo, onPress: () => { takeBack(result.kept); } } });
-  };
-  const takeBack = async (which: number[]) => {
-    setHint(null);
-    setWanted(new Map(which.map(one => [one, false])));
-    for (const one of which) {
-      try {
-        await removeKept(one);
-      } catch (error) {
-        console.warn('A memory could not be removed', error);
-        setWanted(new Map());
-        return setHint({ ...text.remove.failed, error: true });
-      }
-    }
-  };
-  const keepEverything = () => {
-    clear();
-    const fits = thatFit(canKeep, used);
-    if (fits.length === canKeep.length) return keepThese(canKeep);
-    const [left, more] = [roomLeft(used), count(canKeep)];
-    setHint({
-      ...(areas.length ? text.keep.overHidden : text.keep.over(left, { photos: Math.max(0, more.photos - left.photos), videos: Math.max(0, more.videos - left.videos) })),
-      action: fits.length ? { title: text.keep.whatFits, onPress: () => { keepThese(fits); } } : undefined,
-    });
-  };
+  useTripChosen(title => {
+    setPicked(null);
+    setHint({ title });
+  });
 
   const look = (item: Item) => navigation.navigate('Viewer', { ids: all.map(other => other.id), id: item.id });
   const pick = (item: Item) =>
@@ -174,15 +82,15 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
     });
   const chosen = picked ? all.filter(item => picked.has(item.id)) : [];
   const allPicked = chosen.length === all.length;
-  const move = () => {
+  const go = (screen: 'PlaceOnMap' | 'ChooseTrip') => () => {
     if (chosen.some(isMadeUp)) return setHint(text.keep.madeUp);
-    navigation.navigate('PlaceOnMap', { items: chosen.map(item => item.id) });
+    navigation.navigate(screen, { items: chosen.map(item => item.id) });
   };
 
   // From New: these fly to their place on the globe.
   const added = choose ? all.filter(item => item.cover && !first.has(item.id)) : [];
   const seeGlobe = () => {
-    globeView.set({ year: null, goTo: { id: added[0].id }, landing: { items: added, place: name }, changed: null });
+    globeView.set({ ...widerFor(added), goTo: { id: added[0].id }, landing: { items: added, place: name }, changed: null });
     navigation.popTo('Tabs', { screen: 'Globe' });
   };
 
@@ -201,7 +109,10 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
   ) : picked ? (
     <>
       {message}
-      <Button title={words.moveButton(chosen.length)} disabled={!chosen.length} onPress={move} />
+      <SideBySide>
+        {trips.length > 0 && <Button kind="quiet" title={text.trips.pick.button} accessibilityLabel={text.trips.pick.label} disabled={!chosen.length} onPress={go('ChooseTrip')} style={styles.trip} />}
+        <Button title={words.moveButton(chosen.length)} disabled={!chosen.length} onPress={go('PlaceOnMap')} style={styles.move} />
+      </SideBySide>
     </>
   ) : message || added.length ? (
     <>
@@ -230,7 +141,7 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
                 <Txt kind="footnote" color="textSecondary">{picked ? words.moveHint : formatDates(all.map(item => item.takenAt))}</Txt>
                 {!picked && <Txt kind="footnote" color="textSecondary">{words.hint}</Txt>}
               </View>
-              {!picked && !busy && canKeep.length > 0 && <Button small kind="quiet" title={words.keepAll(canKeep.length)} onPress={keepEverything} />}
+              {!picked && !busy && canKeep.length > 0 && <Button small kind="quiet" title={words.keepAll(canKeep.length)} onPress={() => keepEverything(canKeep)} />}
             </View>
           }
         />
@@ -246,5 +157,7 @@ const styles = StyleSheet.create({
   // With large text the button goes below the words.
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, paddingBottom: 12 },
   words: { flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: 2 },
+  trip: { flex: 1 },
+  move: { flex: 2 },
   progress: { minHeight: 50, justifyContent: 'center' },
 });

@@ -90,11 +90,14 @@ export const text = {
 
   globe: {
     phonePhotos: 'Phone photos',
-    allYears: 'All years',
+    filter: 'Filter',
+    filterLabel: 'Filter, showing everything',
     older: 'Older',
     unplaced: (n: number) => `Unplaced, ${count(n, 'photo has', 'photos have')} no location`,
     newIn: (place: string) => `New in ${place}`,
     onlyYear: (year: number) => `Showing photos from ${year}`,
+    onlyTrip: (name: string) => `Showing only the trip ${name}`,
+    activeTrip: (name: string) => `Active trip: ${name}`,
     /** After the name of a town, for a group with memories from several towns: "Lviv and more". */
     andMore: 'and more',
     placing: 'Placing your photos',
@@ -158,7 +161,83 @@ export const text = {
       ok: 'OK',
     },
   },
-  yearMenu: { title: 'Show photos from', all: 'All years' },
+  filter: { title: 'Show on the globe', all: 'Everything', trips: 'One trip', years: 'One year' },
+
+  trips: {
+    title: 'Trips',
+    start: 'Start a trip',
+    since: (day: string) => `Since ${day}`,
+    /** When the user gives it no name. */
+    unnamed: (day: string) => `Trip from ${day}`,
+    active: 'Active now',
+    items: (n: number, kept: number) => `${n ? count(n, 'photo or video', 'photos and videos') : 'No photos yet'}${kept ? `, ${kept.toLocaleString('en')} kept` : ''}`,
+    empty: { title: 'No trips yet', body: 'Start a trip, and everything you take joins it until you end it.' },
+    /** One trip, with nothing in it. */
+    nothing: {
+      active: { title: 'Nothing here yet', body: 'Use your normal camera. New photos and videos join this trip by themselves.' },
+      ended: { title: 'Nothing here', body: 'Photos and videos from these days show here. You can change the days, or add a photo when you open it.' },
+    },
+    seeGlobe: 'See on the globe',
+    edit: 'Edit',
+    editLabel: 'Edit this trip',
+    choose: 'Choose',
+    chooseLabel: 'Choose photos for another trip',
+    chooseHint: 'Tap the ones that belong to another trip, or to none.',
+    /** Some days of the trip are older than what is on the globe. */
+    missing: { title: 'Some days are not here yet', body: 'Afterglobe has not read all photos from these days.', add: 'Add them' },
+    noLocation: (n: number) => `${count(n, 'photo has', 'photos have')} no location`,
+    placeThem: 'Place them on the map to see them on the globe',
+    placeFirst: 'Put it on the map first. Then you can keep it.',
+    onGlobe: {
+      nothing: (name: string) => ({ title: `Nothing from ${name} yet`, body: 'New photos and videos will show here.' }),
+      nothingEnded: (name: string) => ({ title: `Nothing from ${name}`, body: 'This trip has no photos.' }),
+      noPlaces: (name: string, n: number) => ({ title: `No places in ${name} yet`, body: `${count(n, 'photo has', 'photos have')} no location.` }),
+      place: 'Place',
+      hidden: (name: string) => ({ title: 'Phone photos are hidden', body: `Nothing from ${name} is kept yet.` }),
+      show: 'Show',
+    },
+    change: {
+      new: 'Start a trip',
+      edit: 'Edit trip',
+      body: 'Everything you take joins the trip until you end it.',
+      name: 'Name',
+      example: 'Name, for example Portugal',
+      first: 'First day',
+      last: 'Last day',
+      now: 'Now',
+      notYet: 'Not yet',
+      startsNow: 'Starts now',
+      goesOn: 'Still going on',
+      start: 'Start trip',
+      add: 'Add trip',
+      save: 'Save',
+      remove: 'Delete trip',
+      ends: (name: string) => ({ title: `${name} is still going on`, body: 'Only one trip can be active, so it ends when this one starts.' }),
+      endAndStart: 'End it and start this one',
+      clash: (name: string, days: string) => ({ title: `${name} has some of these days`, body: `${days}. Choose other days, because trips cannot overlap.` }),
+      failed: 'This could not be saved',
+    },
+    end: {
+      title: (name: string) => `End ${name}?`,
+      body: 'New photos will not join it any more. Everything in it stays.',
+      now: 'End now',
+      earlier: 'It ended earlier',
+      cancel: 'Not yet',
+      button: 'End trip',
+    },
+    still: { title: 'Still on your trip?', body: (name: string, day: string) => `${name} started on ${day}. New photos join it until you end it.`, yes: 'Still travelling' },
+    remove: { title: (name: string) => `Delete ${name}?`, body: 'Only the trip goes. All its photos and videos stay, on your phone and on your globe.', button: 'Delete trip', keep: 'Keep it' },
+    pick: {
+      title: (n: number) => (n > 1 ? `Which trip for these ${n.toLocaleString('en')}?` : 'Which trip?'),
+      none: 'No trip',
+      button: 'Trip',
+      label: 'Choose a trip for these',
+      noTrip: 'No trip',
+      viewer: (name?: string) => (name ? `Trip: ${name}. Change it` : 'In no trip. Choose one'),
+      done: (n: number, name?: string) => `${n.toLocaleString('en')} ${name ? `in ${name}` : 'taken out of the trip'}`,
+      failed: 'This could not be saved',
+    },
+  },
 
   new: {
     title: 'New',
@@ -173,7 +252,7 @@ export const text = {
 
   memories: {
     title: 'Memories',
-    by: { places: 'Places', dates: 'Dates' },
+    by: { places: 'Places', dates: 'Dates', trips: 'Trips' },
     keptWhen: (kept: number, when: string) => `${kept} kept, ${when}`,
     empty: { title: 'Nothing kept yet', body: 'Keep a photo you love, and its place on the globe lights up.', button: 'Go to the globe' },
   },
@@ -220,6 +299,7 @@ export const text = {
 
   unplaced: {
     title: 'Unplaced',
+    in: (trip: string) => `Unplaced in ${trip}`,
     empty: { title: 'Every photo has a place', body: 'Photos and videos without a location will be here, so you can put them on the map.' },
     count: (n: number) => `${count(n, 'photo or video has', 'photos and videos have')} no location`,
     hint: 'Hold a photo to select it, or select a whole day. Then put them on the map.',
@@ -355,7 +435,7 @@ export const text = {
         body: [
           'Your globe starts with the last 2 weeks. For earlier photos, tap Older on the globe and choose a year, a month or days.',
           'If you gave Afterglobe only some photos, it cannot see the others. You can change this in Profile, Settings, Photo access.',
-          'Look at the globe too: phone photos can be turned off there, or it can show only one year.',
+          'Look at the globe too: phone photos can be turned off there, or it can show only one year or one trip.',
           'Photos from your hidden areas do not show. Screenshots and screen recordings never do.',
         ],
       },
@@ -394,6 +474,15 @@ export const text = {
         ],
       },
       {
+        title: 'What is a trip?',
+        body: [
+          'Tap Filter on the globe, and then Start a trip. Everything you take joins it until you end it, also photos without a location. You do not need to open Afterglobe in between.',
+          'The photos show on your globe as always. To see only one trip, choose it in Filter, or open it in Memories.',
+          'If you forgot to start or end a trip, change its days. You can also open a photo and choose its trip there.',
+          'Deleting a trip deletes no photos.',
+        ],
+      },
+      {
         title: 'Can I delete the originals of what I kept?',
         body: ['No, please don’t. Afterglobe is not a backup. The copy of a photo is smaller than the original, and of a video you would have only one picture. A deleted original does not come back from Afterglobe.'],
       },
@@ -401,11 +490,11 @@ export const text = {
         title: 'What if I delete the app or change my phone?',
         body: {
           ios: [
-            'If you delete Afterglobe, your kept memories, the places you chose and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your iPhone stay.',
+            'If you delete Afterglobe, your kept memories, the places you chose, your trips and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your iPhone stay.',
             'Backups of your iPhone, in iCloud or on a computer, include them. You get them back only when you set up an iPhone from that backup.',
           ],
           android: [
-            'If you delete Afterglobe, your kept memories, the places you chose and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your phone stay.',
+            'If you delete Afterglobe, your kept memories, the places you chose, your trips and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your phone stay.',
             'Afterglobe is not in the Google backup of your phone, so do not expect your memories on a new phone.',
           ],
         },
@@ -417,7 +506,7 @@ export const text = {
     parts: [
       {
         title: 'Your photos stay on your phone',
-        body: ['Afterglobe does not upload your photos, your videos or the places where you took them. There is no account.', 'What you keep, the places you choose and your hidden areas are saved only inside the app.'],
+        body: ['Afterglobe does not upload your photos, your videos or the places where you took them. There is no account.', 'What you keep, the places you choose, your trips and your hidden areas are saved only inside the app.'],
       },
       {
         title: 'Backups',

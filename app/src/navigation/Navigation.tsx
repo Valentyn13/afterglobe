@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { BesideTabBar, TabBar } from '../components/TabBar';
 import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
+import { FilterSheet } from '../screens/FilterSheet';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
 import { HiddenAreaScreen, HiddenAreasScreen, RemoveAreaSheet } from '../screens/HiddenAreaScreens';
 import { MemoriesScreen } from '../screens/MemoriesScreen';
@@ -17,9 +18,10 @@ import { PlaceScreen } from '../screens/PlaceScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { CreditsScreen, HelpScreen, LicenseScreen, LicensesScreen, PrivacyScreen } from '../screens/ReadingScreens';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { TripScreen } from '../screens/TripScreen';
+import { ChooseTripSheet, DeleteTripSheet, EditTripSheet, EndTripSheet } from '../screens/TripSheets';
 import { UnplacedScreen } from '../screens/UnplacedScreen';
 import { RemoveKeptSheet, ViewerScreen } from '../screens/ViewerScreen';
-import { YearMenuSheet } from '../screens/YearMenuSheet';
 import { colors } from '../theme/theme';
 import type { ProfileParams, RootParams, TabParams } from './routes';
 
@@ -98,7 +100,12 @@ export function Navigation() {
             <Root.Screen name="RemoveArea" component={RemoveAreaSheet} options={sheet} />
             <Root.Screen name="RemoveKept" component={RemoveKeptSheet} options={sheet} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
-            <Root.Screen name="YearMenu" component={YearMenuSheet} options={sheet} />
+            <Root.Screen name="Filter" component={FilterSheet} options={sheet} />
+            <Root.Screen name="Trip" component={TripScreen} />
+            <Root.Screen name="EditTrip" component={EditTripSheet} options={sheet} />
+            <Root.Screen name="EndTrip" component={EndTripSheet} options={sheet} />
+            <Root.Screen name="DeleteTrip" component={DeleteTripSheet} options={sheet} />
+            <Root.Screen name="ChooseTrip" component={ChooseTripSheet} options={sheet} />
             <Root.Screen name="GlobeRest" component={GlobeRestScreen} options={{ animation: 'none', gestureEnabled: false }} />
             <Root.Screen name="GlobeLog" component={GlobeLogScreen} />
             {__DEV__ && <Root.Screen name="PhotoCheck" getComponent={() => require('../dev/PhotoCheckScreen').PhotoCheckScreen} />}

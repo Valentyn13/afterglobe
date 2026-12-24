@@ -3,7 +3,7 @@ import { getPermissionsAsync, presentPermissionsPicker, requestPermissionsAsync 
 import type { SQLiteDatabase } from 'expo-sqlite';
 import PhotoIndex, { type LibraryItem } from '../../modules/photo-index';
 import { areaAt, readAreas } from './areas';
-import { database, PLACE, queue, write } from './database';
+import { BY_HAND, database, PLACE, queue, write } from './database';
 import { DAY } from './dates';
 import { createStore } from './store';
 import { townAt } from './towns';
@@ -173,10 +173,10 @@ const saveMarker = (txn: SQLiteDatabase, marker: string | null, access: Access, 
 
 // ---------------------------------------------------------------- Older periods
 
-/** Test option: the next check is like the first one ever. Kept memories stay, and so do the places that the user chose. */
+/** Test option: the next check is like the first one ever. Kept memories stay, and so do the places and trips that the user chose. */
 export const forgetPhotos = () =>
   inTurn(async () => {
-    await write(txn => txn.execAsync('DELETE FROM items WHERE my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept); DELETE FROM periods; DELETE FROM library'));
+    await write(txn => txn.execAsync(`DELETE FROM items WHERE NOT ${BY_HAND} AND id NOT IN (SELECT item_id FROM kept); DELETE FROM periods; DELETE FROM library`));
     photoStatus.set({ checked: false });
     changed();
   });
@@ -235,7 +235,7 @@ async function readPeriods(places: boolean) {
     readingPeriod = null;
     await write(async txn => {
       if (stopped) {
-        await txn.runAsync('DELETE FROM items WHERE period_id = ? AND NOT is_new AND my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept)', period.id);
+        await txn.runAsync(`DELETE FROM items WHERE period_id = ? AND NOT is_new AND NOT ${BY_HAND} AND id NOT IN (SELECT item_id FROM kept)`, period.id);
         await txn.runAsync('DELETE FROM periods WHERE id = ?', period.id);
       } else {
         await txn.runAsync('UPDATE periods SET done = 1 WHERE id = ?', period.id);
@@ -305,10 +305,10 @@ async function add(items: LibraryItem[], places: boolean, periodId?: number) {
 
 // ---------------------------------------------------------------- Matching
 
-type Row = { id: number; phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number; bytes: number | null; kept: number; placed: number };
-/** It stays in the database when the photo is gone: a kept memory, or a place that the user chose. The photo can come back. */
-const stays = ({ kept, placed }: Row) => kept || placed;
-const ROWS = 'SELECT id, phone_id, video, taken_at, width, height, seconds, bytes, item_id IS NOT NULL AS kept, my_lat IS NOT NULL AS placed FROM items LEFT JOIN kept ON item_id = id';
+type Row = { id: number; phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number; bytes: number | null; kept: number; chosen: number };
+/** It stays in the database when the photo is gone: a kept memory, or a place or trip that the user chose. The photo can come back. */
+const stays = ({ kept, chosen }: Row) => kept || chosen;
+const ROWS = `SELECT id, phone_id, video, taken_at, width, height, seconds, bytes, item_id IS NOT NULL AS kept, ${BY_HAND} AS chosen FROM items LEFT JOIN kept ON item_id = id`;
 
 type Merge = {
   /** What the app knew. A photo in here that was not found again is gone from the phone. */
@@ -331,7 +331,7 @@ async function merge(txn: SQLiteDatabase, { rows, items, others, places, idsChan
   const { pairs, lost, left } = match(rows, [...others, ...items], idsChanged);
 
   const gone = JSON.stringify(lost.filter(row => row.phone_id).map(row => row.id));
-  await txn.runAsync('DELETE FROM items WHERE id IN (SELECT value FROM json_each(?)) AND my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept)', gone);
+  await txn.runAsync(`DELETE FROM items WHERE id IN (SELECT value FROM json_each(?)) AND NOT ${BY_HAND} AND id NOT IN (SELECT item_id FROM kept)`, gone);
   await txn.runAsync('UPDATE items SET phone_id = NULL WHERE id IN (SELECT value FROM json_each(?))', gone);
 
   // Two photos can have swapped ids, so first free the old ones.

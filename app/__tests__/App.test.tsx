@@ -126,7 +126,7 @@ test('every screen opens from where the user looks for it, and Back returns', as
     tap(...back);
   };
   visit(['Add older photos'], 'Add older photos', ['Close']);
-  visit(['All years'], 'Show photos from', ['Close']);
+  visit(['Filter, showing everything'], 'Show on the globe', ['Close']);
   visit(['Unplaced, 6 photos have no location'], 'Unplaced', ['Back']);
   visit(['Choose in Lviv'], 'Lviv', ['Back']);
   tap('New, 20 new items', 'Choose in Lviv');
@@ -198,8 +198,8 @@ describe('the globe', () => {
     phone.clear();
     phone.access = 'all';
     photoStatus.set({ access: null, checked: false });
-    globeView.set({ year: null, goTo: null, added: null, failed: false });
-    await (await database()).execAsync('DELETE FROM kept; DELETE FROM items; DELETE FROM periods; DELETE FROM hidden_areas; DELETE FROM library');
+    globeView.set({ year: null, trip: null, goTo: null, added: null, failed: false });
+    await (await database()).execAsync('DELETE FROM kept; DELETE FROM items; DELETE FROM periods; DELETE FROM hidden_areas; DELETE FROM library; DELETE FROM trips');
     await refreshLibrary();
   });
 
@@ -208,7 +208,7 @@ describe('the globe', () => {
     await open({});
     expect(titles()).toEqual(['Afterglobe', 'Photo access is off']);
     button('Open Settings');
-    expect(() => button('All years')).toThrow();
+    expect(() => button('Filter, showing everything')).toThrow();
   });
 
   test('some photos only', async () => {
@@ -350,10 +350,10 @@ describe('the globe', () => {
     expect(page()).toContain(`Added ${lastYear}\n1 photo or video is on your globe. 1 more has no location.`);
     expect(dots()).toBe(2);
     expect(map.flights[map.flights.length - 1].centerCoordinate).toEqual([2, 1]);
-    tap('OK', 'All years', String(lastYear));
+    tap('OK', 'Filter, showing everything', String(lastYear));
     expect(dots()).toBe(1);
     button(`Showing photos from ${lastYear}`);
-    tap(`Showing photos from ${lastYear}`, 'All years');
+    tap(`Showing photos from ${lastYear}`, 'Everything');
     expect(dots()).toBe(2);
     tap('Add older photos');
     expect(() => tap(`${lastYear}, already added`)).toThrow('turned off');
@@ -1061,6 +1061,191 @@ describe('the globe', () => {
       await act(() => removeArea(id));
       await wait();
       expect(page()).toContain('You have kept 500 photos');
+    });
+  });
+
+  describe('trips', () => {
+    const HOUR = 60 * 60 * 1000;
+    const ROME = { lat: 41.9, lng: 12.49 };
+    const { readTrips } = require('../src/data/trips') as typeof import('../src/data/trips');
+    const trips = async () => readTrips(await database());
+    const type = (label: string, typed: string) => act(() => {
+      app.root.findAll(item => item.props.accessibilityLabel === label && !!item.props.onChangeText).pop()!.props.onChangeText(typed);
+    });
+    const tapAnd = async (...names: string[]) => {
+      tap(...names);
+      await wait();
+    };
+    const look = async () => {
+      await act(() => checkPhotos());
+      await wait();
+    };
+    const start = async (name: string) => {
+      tap('Filter, showing everything', 'Start a trip');
+      type('Name', name);
+      await tapAnd('Start trip');
+    };
+    beforeEach(() => {
+      phone.batchSize = 500;
+      globeView.set({ landing: null, changed: null });
+    });
+
+    test('start one, take photos, see only them, and then everything again', async () => {
+      phone.add(Date.now() - DAY);
+      await open({});
+      await start('Italy');
+      expect(titles()).toEqual(['Afterglobe']);
+      button('Active trip: Italy');
+      await act(() => jest.advanceTimersByTimeAsync(HOUR));
+      phone.add(Date.now(), ROME);
+      phone.add(Date.now(), { lat: undefined, lng: undefined });
+      phone.add(Date.now() - 1000, ROME);
+      await look();
+      // Everything shows, as without a trip.
+      expect(dots()).toBe(3);
+      map.flights = [];
+      await tapAnd('Filter, showing everything', 'Italy, Since…');
+      expect(dots()).toBe(2);
+      expect(map.flights.pop()!.centerCoordinate![1]).toBeCloseTo(ROME.lat);
+      button('Showing only the trip Italy');
+      // The numbers are about the trip, too.
+      tap('Unplaced, 1 photo has no location');
+      expect(titles()).toContain('Unplaced in Italy');
+      tap('Back', 'Showing only the trip Italy', 'Everything');
+      expect(dots()).toBe(3);
+    });
+
+    test('its screen has everything by day, holding keeps, and it ends without losing anything', async () => {
+      phone.add(Date.now() - DAY);
+      await open({});
+      await start('Italy');
+      tap('Active trip: Italy');
+      expect(page()).toContain('New photos and videos join this trip by themselves.');
+      expect(() => button('See on the globe')).toThrow();
+      await act(() => jest.advanceTimersByTimeAsync(HOUR));
+      phone.add(Date.now(), ROME);
+      phone.add(Date.now() - 1000, { lat: undefined, lng: undefined });
+      await look();
+      expect(page()).toContain('2 photos and videos');
+      expect(titles()).toContain('Today');
+      act(() => { button('Photo, Rome…').props.onLongPress(); });
+      await wait();
+      expect(page()).toContain('2 photos and videos, 1 kept');
+      act(() => { button('Photo, Today…').props.onLongPress(); });
+      await wait();
+      expect(page()).toContain('This has no place yet\nPut it on the map first.');
+      await tapAnd('End trip', 'End now');
+      expect((await trips())[0].until).not.toBeNull();
+      expect(() => button('End trip')).toThrow();
+      expect(page()).toContain('2 photos and videos, 1 kept');
+      await tapAnd('Edit this trip', 'Delete trip');
+      expect(titles()).toContain('Delete Italy?');
+      await tapAnd('Delete trip');
+      expect(await trips()).toEqual([]);
+      expect(dots()).toBe(2);
+      expect(page()).toContain('1 kept in 1 place');
+    });
+
+    test('Memories lists the trips, also when nothing is kept', async () => {
+      await open({});
+      tap('Memories', 'Trips');
+      expect(titles()).toContain('No trips yet');
+      tap('Start a trip');
+      await tapAnd('Start trip');
+      const now = new Date();
+      expect((await trips())[0].name).toBe(`Trip from ${now.getDate()} ${text.dates.months[now.getMonth()]} ${now.getFullYear()}`);
+      expect(page()).toContain('Active now');
+      tap('Active nowTrip from…');
+      button('Edit this trip');
+    });
+
+    test('a second trip ends the first one, and days of another trip are refused', async () => {
+      phone.add(Date.now() - DAY);
+      await open({});
+      await start('Italy');
+      await act(() => jest.advanceTimersByTimeAsync(HOUR));
+      tap('Filter, showing everything', 'Start a trip');
+      expect(page()).toContain('Italy is still going on');
+      type('Name', 'Spain');
+      await tapAnd('End it and start this one');
+      const [spain, italy] = await trips();
+      expect([spain.name, spain.until, italy.name, italy.until]).toEqual(['Spain', null, 'Italy', spain.from]);
+      tap('Active trip: Spain', 'Edit this trip', 'First day, Today');
+      const now = new Date();
+      const day = `${now.getDate()} ${text.dates.months[now.getMonth()]} ${now.getFullYear()}`;
+      await tapAnd(day, 'Save');
+      expect(page()).toContain('Italy has some of these days');
+      expect((await trips())[0].from).toBe(spain.from);
+    });
+
+    test('the viewer and a place put photos in a trip or take them out', async () => {
+      const old = Date.now() - 3 * DAY;
+      phone.add(old);
+      phone.add(old - 1000);
+      await open({});
+      expect(dots()).toBe(2);
+      await start('Italy');
+      tap('Filter, showing everything');
+      tap('Close');
+      map.leaves = source().props.shape.features;
+      await act(async () => { source().props.onPress({ features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [24.03, 49.84] }, properties: { ...map.leaves[0] && (map.leaves[0] as any).properties, point_count: 2, townMin: 0, townMax: 0 } }], coordinates: { latitude: 49.84, longitude: 24.03 } }); });
+      tap('Move photos to another place', 'Select all', 'Choose a trip for these');
+      await tapAnd('Italy, Since…');
+      expect(page()).toContain('2 in Italy');
+      expect(titles()).not.toContain('2 selected');
+      tap('Photo, Lviv, …', 'Trip: Italy. Change it');
+      await tapAnd('No trip');
+      button('In no trip. Choose one');
+      tap('Back', 'Back', 'Active trip: Italy');
+      expect(page()).toContain('1 photo or video');
+    });
+
+    test('after two weeks it asks if the trip is still going on', async () => {
+      phone.add(Date.now());
+      await open({});
+      await start('Italy');
+      await (await database()).runAsync('UPDATE trips SET asked_at = ?', Date.now() - 15 * DAY);
+      await act(() => refreshLibrary());
+      expect(titles()).toContain('Still on your trip?');
+      await tapAnd('Still travelling');
+      expect(titles()).not.toContain('Still on your trip?');
+      expect((await trips())[0].until).toBeNull();
+    });
+
+    test('says why a chosen trip shows nothing, and helps', async () => {
+      phone.add(Date.now() - DAY);
+      await open({ showPhonePhotos: true });
+      await start('Italy');
+      await tapAnd('Filter, showing everything', 'Italy, Since…');
+      expect(page()).toContain('Nothing from Italy yet');
+      await act(() => jest.advanceTimersByTimeAsync(HOUR));
+      phone.add(Date.now(), { lat: undefined, lng: undefined });
+      await look();
+      expect(page()).toContain('No places in Italy yet\n1 photo has no location.');
+      phone.add(Date.now(), ROME);
+      await look();
+      expect(page()).not.toContain('No places in Italy yet');
+      tap('Phone photos');
+      expect(page()).toContain('Phone photos are hidden');
+      tap('Show');
+      expect(dots()).toBe(1);
+    });
+
+    test('a trip from the past offers to add its days', async () => {
+      await open({});
+      const from = new Date(lastYear, 6, 10).getTime();
+      phone.add(from + 5 * HOUR, ROME);
+      await look();
+      await act(async () => { await (require('../src/data/trips') as typeof import('../src/data/trips')).saveTrip({ name: 'Old', from, until: from + 2 * DAY }); });
+      await wait();
+      tap('Memories', 'Trips', 'Old10 to 11 July…');
+      expect(page()).toContain('Some days are not here yet');
+      await tapAnd('Add them');
+      expect(page()).toContain('1 photo or video');
+      expect(page()).not.toContain('Some days are not here yet');
+      map.flights = [];
+      await tapAnd('See on the globe');
+      expect(dots()).toBe(1);
     });
   });
 

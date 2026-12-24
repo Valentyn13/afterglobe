@@ -10,6 +10,7 @@ import { Notice } from '../components/Messages';
 import { describe } from '../components/PhotoGrid';
 import { PhotoImage } from '../components/PhotoImage';
 import { formatLength } from '../components/PhotoTile';
+import { Pill } from '../components/Pill';
 import { RoundButton } from '../components/RoundButton';
 import { BottomShade, TOP } from '../components/Screen';
 import { BottomSheet, SideBySide } from '../components/Sheet';
@@ -24,7 +25,7 @@ import { removeKept } from '../data/keeping';
 import { pictureOf, useItems, useLibrary, type Item } from '../data/library';
 import { LIMITS, roomLeft, tooLong } from '../data/limits';
 import { photoStatus } from '../data/photos';
-import { globeView } from '../globe/view';
+import { globeView, widerFor } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin } from '../theme/theme';
@@ -101,7 +102,7 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
           <BottomShade over={66} />
           <View pointerEvents="box-none" style={[styles.bottom, padding, sideways && styles.bottomSideways, { paddingBottom: insets.bottom + (sideways ? 8 : 16) }]}>
             {sideways ? <View pointerEvents="box-none" style={styles.position}>{position}</View> : position}
-            <View style={[styles.actions, sideways && styles.actionsSideways]}><Actions key={item.id} item={item} /></View>
+            <View style={[styles.actions, sideways && styles.actionsSideways]}><TripOf item={item} /><Actions key={item.id} item={item} /></View>
           </View>
         </>
       )}
@@ -243,6 +244,16 @@ function useClip({ phoneId }: Item, active: boolean) {
 
 // ---------------------------------------------------------------- What the user can do
 
+/** Which trip it is in, for someone who has trips. A tap changes it. */
+function TripOf({ item }: { item: Item }) {
+  const { navigate } = useNavigation();
+  const { trips } = useLibrary();
+  if (!trips.length || isMadeUp(item)) return null;
+  const { noTrip, viewer } = text.trips.pick;
+  const name = trips.find(({ id }) => id === item.trip)?.name;
+  return <Pill icon="trip" title={name ?? noTrip} accessibilityLabel={viewer(name)} onPress={() => navigate('ChooseTrip', { items: [item.id] })} style={styles.trip} />;
+}
+
 function Actions({ item }: { item: Item }) {
   const { navigate } = useNavigation();
   const { used, areas } = useLibrary();
@@ -296,7 +307,7 @@ export function RemoveKeptSheet({ navigation, route }: NativeStackScreenProps<Ro
     if (stay || !item || item.lat == null) navigation.goBack();
     else {
       // There is nothing more to do with this photo, so the user sees the place that it left.
-      globeView.set({ goTo: { lat: item.lat, lng: item.lng! }, landing: null, changed: null });
+      globeView.set({ trip: widerFor([item]).trip, goTo: { lat: item.lat, lng: item.lng! }, landing: null, changed: null });
       navigation.popTo('Tabs', { screen: 'Globe' });
     }
     await removeKept(id);
@@ -331,6 +342,7 @@ const styles = StyleSheet.create({
   position: { flex: 1 },
   actions: { gap: 12 },
   actionsSideways: { width: 340 },
+  trip: { alignSelf: 'flex-start', maxWidth: '100%' },
   message: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center', padding: margin.screen },
   failed: { width: '100%', maxWidth: WIDEST },
   loading: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.glass },
