@@ -28,15 +28,17 @@ type Props = {
   /** Says which ones the user can't select. */
   off?: (item: Item) => boolean;
   onPress: OnItem;
-  onLongPress: OnItem;
+  onLongPress?: OnItem;
   bottom: number;
+  /** Everything here is kept, so the photos need no amber edge. */
+  allKept?: boolean;
   ref?: Ref<FlatList<Row>>;
 };
 
 export const describe = ({ video, town, takenAt }: Item) => [video ? text.video : text.photo, town, takenAt != null && formatDayAndTime(takenAt)].filter(Boolean).join(', ');
 
 /** Photos in rows. It draws only the rows near the screen, so it works for thousands. */
-export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, onLongPress, bottom, ref }: Props) {
+export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, onLongPress, bottom, allKept = false, ref }: Props) {
   const { width, fontScale } = useWindowDimensions();
   const columns = Math.max(3, Math.floor((width - 2 * margin.screen) / TILE));
   const size = (width - 2 * margin.screen - (columns - 1) * GAP) / columns;
@@ -73,9 +75,9 @@ export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, on
           )}
         </View>
       ) : (
-        <Tiles items={row.items} picks={picked && row.items.map(({ id }) => (picked.has(id) ? '1' : '0')).join('')} off={off} size={size} onPress={onPress} onLongPress={onLongPress} />
+        <Tiles items={row.items} picks={picked && row.items.map(({ id }) => (picked.has(id) ? '1' : '0')).join('')} off={off} size={size} allKept={allKept} onPress={onPress} onLongPress={onLongPress} />
       ),
-    [picked, off, size, titleHeight, onPress, onLongPress],
+    [picked, off, size, titleHeight, allKept, onPress, onLongPress],
   );
   return (
     <FlatList
@@ -94,7 +96,7 @@ export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, on
 }
 
 /** `picks` has one digit for each photo, so a row is drawn again only when something in it changes. */
-const Tiles = memo(({ items, picks, off, size, onPress, onLongPress }: { items: Item[]; picks: string | null; off: (item: Item) => boolean; size: number; onPress: OnItem; onLongPress: OnItem }) => {
+const Tiles = memo(({ items, picks, off, size, allKept, onPress, onLongPress }: { items: Item[]; picks: string | null; off: (item: Item) => boolean; size: number; allKept: boolean; onPress: OnItem; onLongPress?: OnItem }) => {
   return (
     <View style={[styles.row, { height: size + GAP }]}>
       {items.map((item, i) => (
@@ -102,11 +104,11 @@ const Tiles = memo(({ items, picks, off, size, onPress, onLongPress }: { items: 
           key={item.id}
           photo={pictureOf(item)}
           label={describe(item)}
-          state={item.cover ? 'kept' : picks == null ? 'normal' : off(item) ? 'off' : picks[i] === '1' ? 'selected' : 'empty'}
+          state={allKept ? 'normal' : item.cover ? 'kept' : picks == null ? 'normal' : off(item) ? 'off' : picks[i] === '1' ? 'selected' : 'empty'}
           seconds={item.video ? item.seconds : undefined}
           previewOnly={!!item.cover && !item.phoneId && !item.photo}
           onPress={() => onPress(item)}
-          onLongPress={() => onLongPress(item)}
+          onLongPress={onLongPress && (() => onLongPress(item))}
           style={{ width: size }}
         />
       ))}

@@ -81,6 +81,10 @@ declare class PhotoIndexModule extends NativeModule<Events> {
   /** Makes a preview copy of a kept photo or video and returns its file name. */
   savePreview(id: string): Promise<string>;
   deletePreview(name: string): Promise<void>;
+  /** How many bytes the pictures from `picture` take. */
+  temporarySize(): Promise<number>;
+  /** Deletes the pictures from `picture`. They are made again when needed. It never touches preview copies. */
+  clearTemporary(): Promise<void>;
   /** Makes the small picture of a kept memory for the map, with an amber edge, and returns its path. The file must not change later. */
   mapPicture(file: string): Promise<string>;
   /** iOS only: opens the phone's list of selected photos, and returns after the user has closed it. */

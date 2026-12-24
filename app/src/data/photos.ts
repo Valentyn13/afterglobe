@@ -173,10 +173,10 @@ const saveMarker = (txn: SQLiteDatabase, marker: string | null, access: Access, 
 
 // ---------------------------------------------------------------- Older periods
 
-/** Test option: the next check is like the first one ever. Kept memories stay. */
+/** Test option: the next check is like the first one ever. Kept memories stay, and so do the places that the user chose. */
 export const forgetPhotos = () =>
   inTurn(async () => {
-    await write(txn => txn.execAsync('DELETE FROM items WHERE id NOT IN (SELECT item_id FROM kept); DELETE FROM periods; DELETE FROM library'));
+    await write(txn => txn.execAsync('DELETE FROM items WHERE my_lat IS NULL AND id NOT IN (SELECT item_id FROM kept); DELETE FROM periods; DELETE FROM library'));
     photoStatus.set({ checked: false });
     changed();
   });

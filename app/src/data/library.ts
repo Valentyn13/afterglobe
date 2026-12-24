@@ -49,8 +49,7 @@ export const MADE_UP = 2 ** 30;
 /** A kept memory also shows when the phone's photos are out of reach. */
 export const pictureOf = ({ cover, photo, phoneId }: Item): Picture => cover ?? photo ?? { phoneId: phoneId ?? '' };
 
-/** What the screens show. */
-/** Nothing from a hidden area is in here, except in `used`. */
+/** What the screens show. Nothing from a hidden area is in here, except in `used`. */
 export type Library = {
   keptPhotos: number;
   keptVideos: number;
@@ -100,7 +99,7 @@ export async function readLibrary(): Promise<Library> {
     keptPhotos,
     keptVideos,
     used: count(allKept),
-    places: group(kept, item => item.townId).map(([id, items]) => ({ id, place: items[0].town, when: formatDates(items.map(item => item.takenAt)), kept: items.length, cover: items[0].cover })),
+    places: placesOf(kept),
     newCount: fresh.length,
     newGroups: group(fresh, item => `${item.townId} ${item.takenAt == null ? '' : dayOf(item.takenAt)}`).map(([id, items]) => ({
       id,
@@ -115,6 +114,10 @@ export async function readLibrary(): Promise<Library> {
     version,
   };
 }
+
+/** One for each town, with the last visited first. The newest photo is the cover. */
+export const placesOf = (kept: Item[]): KeptPlace[] =>
+  group(kept, item => item.townId).map(([id, items]) => ({ id, place: items[0].town, when: formatDates(items.map(item => item.takenAt)), kept: items.length, cover: pictureOf(items[0]) }));
 
 const toItem = (row: Row): Item => ({
   id: row.id,

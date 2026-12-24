@@ -65,6 +65,11 @@ for d in React-Core-prebuilt hermes-engine ReactNativeDependencies; do printf Re
 
 The app must not ask for the phone's own location. The map package adds that permission, and `android/app/src/main/AndroidManifest.xml` removes it. Check the built Android app after adding a package.
 
+## Texts that must stay true
+
+- **Licenses.** The list under Settings, Credits is made from what is installed. After adding, removing or updating a package, build Android once and run `node scripts/make-licenses.mjs`.
+- **Help and Privacy.** They describe the app as it is now. Read them again in `src/text.ts` when something changes in what is saved, sent or kept.
+
 ## Folders
 
 | Path | What it is |
@@ -76,7 +81,7 @@ The app must not ask for the phone's own location. The map package adds that per
 | `src/data` | Saved settings, the database, finding photos on the phone, town names, and what the screens show |
 | `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
-| `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in About 7 times: 20,000 test photos, 500 test memories, the first launch again, and a log of how the globe started |
+| `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in Settings 7 times: 20,000 test photos, 500 test memories, the first launch again, and a log of how the globe started |
 | `assets` | Fonts, example photos, and the amber background of the counts on the globe |
 | `scripts` | Makes the list of towns from GeoNames |
 | `testing` | A pretend phone, map and database for the tests |

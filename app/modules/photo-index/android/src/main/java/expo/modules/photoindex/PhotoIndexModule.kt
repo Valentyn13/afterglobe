@@ -77,6 +77,8 @@ class PhotoIndexModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private val previews get() = File(context.filesDir, "previews")
+  /** Small copies of phone photos, so lists open fast. They can always be made again. */
+  private val pictures get() = File(context.cacheDir, "pictures")
   private val stoppedScans = ConcurrentHashMap.newKeySet<Int>()
 
   override fun definition() = ModuleDefinition {
@@ -116,6 +118,16 @@ class PhotoIndexModule : Module() {
       }
     }
     AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
+
+    AsyncFunction("temporarySize") Coroutine { ->
+      withContext(Dispatchers.IO) { pictures.walk().filter { it.isFile }.sumOf { it.length() }.toDouble() }
+    }
+    AsyncFunction("clearTemporary") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        pictures.deleteRecursively()
+        Unit
+      }
+    }
 
     AsyncFunction("mapPicture") Coroutine { file: String ->
       withContext(Dispatchers.IO) {
@@ -275,7 +287,7 @@ class PhotoIndexModule : Module() {
     // The date is part of the name, so an edited photo gets a new picture.
     val changed = context.contentResolver.query(uri, arrayOf(modified), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0 }
     val name = UUID.nameUUIDFromBytes("$uri $changed $size".toByteArray())
-    val file = File(context.cacheDir, "pictures/$name.jpg")
+    val file = File(pictures, "$name.jpg")
     if (!file.exists()) write(open(uri, size), file)
     return file
   }

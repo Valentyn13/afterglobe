@@ -16,6 +16,10 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    // The globe loads its pictures at the same time on several threads. When those are the first pictures of the app, iOS itself
+    // sometimes crashes (in CUICatalog lookupCache, seen on iOS 18.5). Looking up one here first prepares what they share.
+    _ = UIImage(named: "assets/assets/map/count-1.png")
+
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()

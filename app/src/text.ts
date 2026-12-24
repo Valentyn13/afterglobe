@@ -190,7 +190,26 @@ export const text = {
     help: 'Help and support',
   },
 
-  settings: { title: 'Settings', globe: 'Globe', showPhonePhotos: 'Show phone photos', access: 'Photo access', about: 'About', privacy: 'Privacy', aboutApp: 'About Afterglobe' },
+  settings: {
+    title: 'Settings',
+    globe: 'Globe',
+    showPhonePhotos: 'Show phone photos',
+    access: 'Photo access',
+    accessIs: { all: 'All photos', limited: 'Selected photos', none: 'Off' },
+    selectMore: 'Select more photos',
+    accessOff: 'Photo access is off, so the globe shows only the memories you kept.',
+    storage: 'Storage',
+    clear: 'Clear temporary pictures',
+    cleared: 'Cleared',
+    temporary: 'Temporary pictures',
+    temporaryNote: 'These are small copies that make your lists open faster. Clearing them does not touch your photos or your kept memories.',
+    megabytes: (bytes: number) => `${Math.round(bytes / 1_000_000).toLocaleString('en')} MB`,
+    about: 'About',
+    privacy: 'Privacy',
+    credits: 'Credits',
+    version: 'Version',
+    testOptions: 'The test options are in Profile now.',
+  },
 
   unplaced: {
     title: 'Unplaced',
@@ -312,28 +331,126 @@ export const text = {
     edit: { new: 'Hide an area', change: 'Change area', name: 'Name', example: 'Name, for example Home', sizes: 'Size, from the middle to the edge', hint: 'Move the map until the circle covers the place.', save: 'Hide this area', saveChange: 'Save', remove: 'Remove', failed: 'This could not be saved' },
     remove: { title: (name: string) => `Show “${name}” again?`, body: 'The area is removed from this list. Photos and videos from there show in Afterglobe again.', button: 'Remove the area', keep: 'Keep it hidden' },
   },
-  help: { title: 'Help and support' },
+  // Everything here must be true for the app as it is now. Check it again when uploads come.
+  help: {
+    title: 'Help and support',
+    parts: [
+      {
+        title: 'Why is a photo missing?',
+        body: [
+          'Your globe starts with the last 2 weeks. For earlier photos, tap Older on the globe and choose a year, a month or days.',
+          'If you gave Afterglobe only some photos, it cannot see the others. You can change this in Profile, Settings, Photo access.',
+          'Look at the globe too: phone photos can be turned off there, or it can show only one year.',
+          'Photos from your hidden areas do not show. Screenshots and screen recordings never do.',
+        ],
+      },
+      {
+        title: 'Why does a photo have no place?',
+        body: {
+          ios: [
+            'Your camera saves the place only when it may use your location. On your iPhone, open Settings, Privacy & Security, Location Services, Camera, and choose While Using the App. This works for new photos.',
+            'Photos that somebody sent you in a chat have often lost their place.',
+            'These photos are in Unplaced. There you can put them on the map yourself.',
+          ],
+          android: [
+            'Your camera saves the place only when this is turned on. Open your camera app and its settings, and turn on location tags. The name can be a little different on your phone. This works for new photos.',
+            'Photos that somebody sent you in a chat have often lost their place.',
+            'These photos are in Unplaced. There you can put them on the map yourself.',
+          ],
+        },
+      },
+      {
+        title: 'My photos are in iCloud or Google Photos',
+        body: {
+          ios: [
+            'Photos in iCloud Photos show in Afterglobe. When the large version is not on your iPhone, it is downloaded from iCloud as you open it, so you need the internet.',
+            'Photos that are only in Google Photos are not on your iPhone, so Afterglobe cannot see them. Save them to your iPhone first.',
+          ],
+          android: ['Afterglobe sees only what is on this phone. Photos that are only in Google Photos or iCloud do not show. Download them to your phone first.'],
+        },
+      },
+      {
+        title: 'What does Keep do?',
+        body: [
+          'It lights up the place on your globe, and saves a smaller copy of the photo inside Afterglobe. If the original is deleted later, the smaller copy stays.',
+          'For a video, only one picture is saved for now, not the video.',
+          'You can keep 500 photos and 50 videos. A video can be up to 1 minute long.',
+        ],
+      },
+      {
+        title: 'Can I delete the originals of what I kept?',
+        body: ['No, please don’t. Afterglobe is not a backup. The copy of a photo is smaller than the original, and of a video you would have only one picture. A deleted original does not come back from Afterglobe.'],
+      },
+      {
+        title: 'What if I delete the app or change my phone?',
+        body: {
+          ios: [
+            'If you delete Afterglobe, your kept memories, the places you chose and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your iPhone stay.',
+            'Backups of your iPhone, in iCloud or on a computer, include them. You get them back only when you set up an iPhone from that backup.',
+          ],
+          android: [
+            'If you delete Afterglobe, your kept memories, the places you chose and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your phone stay.',
+            'Afterglobe is not in the Google backup of your phone, so do not expect your memories on a new phone.',
+          ],
+        },
+      },
+    ] as Part[],
+  },
   privacy: {
     title: 'Privacy',
     parts: [
-      { title: 'Your photos stay on your phone', body: 'Afterglobe does not upload your photos, your videos or the places where you took them.' },
-      { title: 'Hidden areas', body: 'Photos from your hidden areas do not show in Afterglobe. Other apps on your phone still show them.' },
-      { title: 'The map needs the internet', body: 'The map comes from Mapbox. Mapbox receives requests for the parts of the map on your screen, so it can see which areas you look at. It does not receive your photos.' },
-      { title: 'Your own location', body: 'Afterglobe never asks where you are now.' },
-    ],
+      {
+        title: 'Your photos stay on your phone',
+        body: ['Afterglobe does not upload your photos, your videos or the places where you took them. There is no account.', 'What you keep, the places you choose and your hidden areas are saved only inside the app.'],
+      },
+      {
+        title: 'Backups',
+        body: {
+          ios: ['If your iPhone makes backups, in iCloud or on a computer, they include what is saved inside Afterglobe.'],
+          android: ['Afterglobe is not in the Google backup of your phone.'],
+        },
+      },
+      {
+        title: 'The map comes from Mapbox',
+        body: [
+          'To show the map, your phone asks Mapbox for the parts on your screen. So Mapbox can see your internet address and which areas you look at. This includes places that the globe opens by itself, such as where your newest photo is.',
+          'Mapbox does not receive your photos or a list of your places. Searching for a town works on your phone, without Mapbox.',
+        ],
+      },
+      {
+        title: 'What Mapbox counts',
+        body: [
+          'Mapbox can collect reports about how people use its maps. Afterglobe turns these reports off each time it opens.',
+          'Mapbox still gets a short message when the map opens, to count how many people use it. It has a random number for this app, and facts such as the model of your phone.',
+        ],
+      },
+      { title: 'Where you are now', body: ['Afterglobe never asks for your location, and it cannot see it.'] },
+      { title: 'Hidden areas', body: ['They work only inside Afterglobe. Other apps, such as your phone’s gallery, still show those photos.'] },
+    ] as Part[],
   },
-  about: {
-    title: 'About',
-    version: (version: string) => `Version ${version}`,
+  credits: {
+    title: 'Credits',
     parts: [
-      { title: 'Map', body: '© Mapbox, © OpenStreetMap' },
-      { title: 'Earth picture', body: 'Land and sea: NASA Blue Marble. City lights: Solar System Scope, CC BY 4.0.' },
-      { title: 'Town names', body: 'GeoNames, geonames.org, CC BY 4.0.' },
-      { title: 'Example photos', body: 'Sergei Gussev, Jay Mantri, phatonlaphat thongsriphong, Benoît Prieur, Rudolfo Kithera, KafleG and rawpixel (CC0). @eugenivy_now, @darya_tryfanava, @renberrry, @levi_kyiv, @benedickt, @spencerdavis, @davidkhlr and @aberdni on Unsplash.' },
-      { title: 'Fonts and icons', body: 'Inter and Schibsted Grotesk, SIL Open Font License 1.1. Lucide icons, ISC License.' },
-    ],
+      { title: 'Map', body: ['© Mapbox, © OpenStreetMap contributors. OpenStreetMap data: Open Database License, openstreetmap.org/copyright.'] },
+      { title: 'Pictures of the Earth', body: ['Land and sea: NASA Blue Marble.', 'City lights: Solar System Scope, solarsystemscope.com, CC BY 4.0. We put them together and drew them as a globe.'] },
+      { title: 'Names of towns', body: ['GeoNames, geonames.org, CC BY 4.0. We use a part of the list, in a shorter form.'] },
+      { title: 'The license CC BY 4.0', body: ['creativecommons.org/licenses/by/4.0'] },
+      {
+        title: 'Example photos',
+        body: [
+          'On Unsplash: @eugenivy_now, @darya_tryfanava, @renberrry, @levi_kyiv, @benedickt, @spencerdavis, @davidkhlr and @aberdni.',
+          'Free for everyone (CC0): Sergei Gussev, Jay Mantri, phatonlaphat thongsriphong, Benoît Prieur, Rudolfo Kithera, KafleG and rawpixel.',
+        ],
+      },
+      { title: 'Fonts and icons', body: ['Inter and Schibsted Grotesk, SIL Open Font License 1.1.', 'Lucide icons, ISC License.'] },
+    ] as Part[],
+    software: 'Software licenses',
+    licenses: 'Licenses',
+    license: 'License',
+    softwareNote: 'Afterglobe uses software that other people made. Here is each part, with its license.',
+    readOnline: 'Read the license online',
   },
-
-  /** For screens that a later task fills. Remove when the last one is done. */
-  later: { title: 'Not ready yet', body: 'This screen comes in a later step.' },
 };
+
+/** A short text with a heading. Some answers are not the same on both systems. */
+export type Part = { title: string; body: string[] | { ios: string[]; android: string[] } };

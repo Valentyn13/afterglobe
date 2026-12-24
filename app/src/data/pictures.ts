@@ -34,3 +34,12 @@ function next() {
       });
   }
 }
+
+/** From this many bytes, Settings offers to clear them. */
+export const NOTICEABLE = 20_000_000;
+
+/** How many bytes the small pictures take. */
+export const temporarySize = () => PhotoIndex.temporarySize();
+
+/** Deletes only the small pictures, never the copies of kept memories. */
+export const clearTemporary = () => PhotoIndex.clearTemporary();

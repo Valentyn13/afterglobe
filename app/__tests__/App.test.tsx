@@ -1,3 +1,4 @@
+import { AppState, Linking } from 'react-native';
 import renderer, { act, type ReactTestInstance } from 'react-test-renderer';
 import Mapbox from '@rnmapbox/maps';
 import App from '../App';
@@ -133,7 +134,9 @@ test('every screen opens from where the user looks for it, and Back returns', as
   visit(['Help and support'], 'Help and support', ['Back']);
   visit(['Settings', 'Hidden areas, 1'], 'Hidden areas', ['Back']);
   visit(['Privacy'], 'Privacy', ['Back']);
-  visit(['About Afterglobe'], 'Earth picture', ['Back']);
+  visit(['Credits'], 'Pictures of the Earth', ['Back']);
+  visit(['Credits', 'Software licenses', 'ansi-styles, MIT'], 'ansi-styles', ['Back', 'Back', 'Back']);
+  visit(['Help and support'], 'Why is a photo missing?', ['Back']);
   visit(['Add older photos'], 'Add older photos', ['Close', 'Back']);
   expect(titles()).not.toContain('Settings');
 });
@@ -972,11 +975,179 @@ describe('the globe', () => {
     });
   });
 
+  describe('memories, profile and settings', () => {
+    const LVIV = { lat: 49.84, lng: 24.03, town: 'Lviv' };
+    const ROME = { lat: 41.9, lng: 12.49, town: 'Rome' };
+    const OSLO = { lat: 59.91, lng: 10.75, town: 'Oslo' };
+    let next = 5000;
+    /** Memories whose photos are gone from the phone. The name of a preview says which one it is. */
+    const keep = async (amount: number, { lat, lng, town }: typeof LVIV, taken: (i: number) => number | null, video = false) => {
+      const db = await database();
+      for (let i = 0; i < amount; i++) {
+        const id = next++;
+        await db.runAsync("INSERT INTO items (id, video, width, height, seconds, taken_at, lat, lng, town_id, town, unreadable, is_new) VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?, ?, 0, 0)", id, Number(video), video ? 20 : 0, taken(i), lat, lng, town, town);
+        await db.runAsync('INSERT INTO kept (item_id, kept_at, preview) VALUES (?, 1, ?)', id, `${town}-${id}.jpg`);
+      }
+      await act(() => refreshLibrary());
+    };
+    const day = (year: number, month: number, date = 10) => new Date(year, month, date, 12).getTime();
+    const pictures = () => app.root.findAll(item => (item.type as unknown) === 'Image' || (item.type as unknown) === 'RCTImageView').map(item => item.props.source?.uri as string | undefined).filter(uri => uri?.startsWith('file:///previews'));
+
+    test('by place and by month, and both open', async () => {
+      await open({});
+      tap('Memories');
+      expect(titles()).toEqual(expect.arrayContaining(['Memories', 'Nothing kept yet']));
+      tap('Go to the globe');
+      await keep(2, LVIV, i => day(2025, 4 + i));
+      await keep(1, ROME, () => day(2024, 3));
+      await keep(1, ROME, () => null);
+      tap('Memories');
+      expect(page()).toContain('4 kept in 2 places');
+      button('Lviv2 kept, May to June 2025');
+      button('Rome2 kept, April 2024');
+      expect(pictures()[0]).toContain('/Lviv-');
+      tap('Dates');
+      const months = ['June 2025', 'May 2025', 'April 2024', 'No date'];
+      expect(titles().filter(title => months.includes(title))).toEqual(months);
+      expect(pictures()).toHaveLength(4);
+      tap('Photo, Lviv, 10 June 2025…');
+      expect(titles().pop()).toBe('Lviv');
+      tap('Back', 'Places', 'Rome2 kept, April 2024');
+      expect(page()).toContain('2 photos and videos, 2 kept');
+    });
+
+    test('nothing of a hidden area shows, not even as a number, a month or a cover', async () => {
+      await keep(2, LVIV, i => day(2025, 4 + i));
+      await keep(3, OSLO, i => day(2026, i));
+      await open({});
+      tap('Memories');
+      expect(page()).toContain('5 kept in 2 places');
+      await act(() => saveArea({ name: 'Cabin', lat: OSLO.lat, lng: OSLO.lng, meters: 1000 }));
+      await wait();
+      const look = () => {
+        expect(page()).toContain('2 kept in 1 place');
+        expect(page()).not.toMatch(/Oslo|2026|5 kept|3 kept/);
+        expect(pictures().length).toBeGreaterThan(0);
+        expect(pictures().filter(uri => uri!.includes('Oslo'))).toEqual([]);
+      };
+      look();
+      tap('Dates');
+      look();
+      tap('Profile');
+      expect(page()).toContain('2 of 500');
+      expect(page()).not.toContain('5 of 500');
+      // Only hidden ones left: the same as nothing kept.
+      await (await database()).execAsync("DELETE FROM kept WHERE preview LIKE 'Lviv%'; DELETE FROM items WHERE town = 'Lviv'");
+      await act(() => refreshLibrary());
+      tap('Memories');
+      expect(titles()).toContain('Nothing kept yet');
+    });
+
+    test('500 photos and 50 videos: only what is near the screen is drawn', async () => {
+      await keep(500, LVIV, i => day(2025, 11) - i * 2 * DAY);
+      await keep(50, ROME, i => day(2025, 11) - i * 9 * DAY, true);
+      await (await database()).execAsync("UPDATE items SET town_id = 'town' || (id % 200), town = 'Town ' || (id % 200) WHERE id >= 5000");
+      await open({});
+      await act(() => refreshLibrary());
+      tap('Memories');
+      expect(page()).toContain('550 kept in 200 places');
+      expect(pictures().length).toBeLessThan(60);
+      tap('Dates');
+      expect(titles()).toContain('December 2025');
+      expect(pictures().length).toBeLessThan(100);
+      tap('Profile');
+      expect(page()).toContain('500 of 500');
+      expect(page()).toContain('50 of 50');
+    });
+
+    test('the switch in Settings and the button on the globe are one setting', async () => {
+      phone.add(Date.now());
+      await open({});
+      const control = () => app.root.find(item => item.props.accessibilityLabel === 'Show phone photos' && typeof item.props.onValueChange === 'function');
+      const pill = () => button('Phone photos').props.accessibilityState.checked;
+      tap('Profile', 'Settings');
+      expect([control().props.value, pill(), dots()]).toEqual([true, true, 1]);
+      act(() => control().props.onValueChange(false));
+      expect([control().props.value, pill(), dots()]).toEqual([false, false, 0]);
+      tap('Phone photos');
+      expect([control().props.value, pill(), dots()]).toEqual([true, true, 1]);
+    });
+
+    test('photo access shows the real state, also after the user changed it in the phone settings', async () => {
+      const settings = (Linking.openSettings as jest.Mock).mockClear();
+      const comesBack = (AppState.addEventListener as jest.Mock).mockClear();
+      phone.select(phone.add(Date.now()));
+      await open({});
+      const back = async () => {
+        act(() => comesBack.mock.calls.filter(([event]) => event === 'change').forEach(([, listener]) => listener('active')));
+        await wait();
+      };
+      tap('Profile', 'Settings', 'Photo access, All photos');
+      await wait();
+      expect(settings).toHaveBeenCalledTimes(1);
+      expect(() => button('Select more photos')).toThrow();
+
+      phone.access = 'limited';
+      await back();
+      button('Photo access, Selected photos');
+      phone.asked = [];
+      tap('Select more photos');
+      await wait();
+      expect(phone.asked).toContain('choose');
+
+      phone.access = 'none';
+      await back();
+      expect(page()).toContain('Photo access is off, so the globe shows only the memories you kept.');
+      ask.mockClear();
+      tap('Photo access, Off');
+      await wait();
+      expect(ask).toHaveBeenCalled();
+      button('Photo access, All photos');
+    });
+
+    test('clearing temporary pictures never removes the copies of kept memories', async () => {
+      phone.previews.clear();
+      const id = phone.add(Date.now());
+      await open({});
+      const { keepAll } = require('../src/data/keeping') as typeof import('../src/data/keeping');
+      const [{ id: item }] = await (await database()).getAllAsync<{ id: number }>('SELECT id FROM items WHERE phone_id = ?', id);
+      await act(async () => { await keepAll([item]); });
+      const saved = [...phone.previews];
+      expect(saved).toHaveLength(1);
+      // A few pictures are not worth a row.
+      phone.pictures = new Map([['one', 5_000_000]]);
+      tap('Profile', 'Settings');
+      await wait();
+      expect(page()).not.toContain('Storage');
+      tap('Back');
+      phone.pictures = new Map([['one', 80_000_000], ['two', 40_000_000]]);
+      tap('Settings');
+      await wait();
+      tap('Clear temporary pictures, 120 MB');
+      await wait();
+      expect(page()).toContain('Cleared');
+      expect(phone.pictures.size).toBe(0);
+      expect([...phone.previews]).toEqual(saved);
+      tap('Memories');
+      expect(page()).toContain('1 kept in 1 place');
+    });
+
+    test('Help says that Keep is not a backup, and Credits name what the licenses ask for', async () => {
+      await open({});
+      tap('Profile', 'Help and support');
+      expect(page()).toContain('For a video, only one picture is saved for now, not the video.');
+      expect(page()).toContain('Afterglobe is not a backup.');
+      expect(page()).not.toContain('@');
+      tap('Back', 'Settings', 'Credits');
+      for (const name of ['GeoNames', 'Solar System Scope', 'NASA', 'Mapbox', 'OpenStreetMap', 'SIL Open Font License', 'CC BY 4.0', 'Sergei Gussev']) expect(page()).toContain(name);
+    });
+  });
+
   test('the test options are hidden behind the version, and hide the real photos', async () => {
     phone.add(Date.now());
     await open({ testOptions: false });
-    tap('Profile', 'Settings', 'About Afterglobe');
-    const version = app.root.find(item => typeof item.props.onPress === 'function' && words(item).startsWith('Version'));
+    tap('Profile', 'Settings');
+    const version = app.root.find(item => typeof item.props.onPress === 'function' && item.props.accessible === false && words(item).startsWith('Version'));
     for (let i = 0; i < 7; i++) act(() => version.props.onPress());
     expect(getSettings().testOptions).toBe(true);
     act(() => saveSettings({ testDots: true, testMemories: true }));

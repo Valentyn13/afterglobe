@@ -13,6 +13,8 @@ export class TestPhone {
   /** What was asked of the library, to check what the app reads. */
   asked: string[] = [];
   previews = new Set<string>();
+  /** Temporary pictures, and how many bytes each one takes. */
+  pictures = new Map<string, number>();
   /** No copy can be written, like on a full phone. */
   full = false;
   /** Runs after each batch, to take a photo or stop in the middle of a scan. */
@@ -108,7 +110,12 @@ export class TestPhone {
       const dates = new Set(known.map(({ takenAt }) => takenAt));
       return this.visible().filter(({ takenAt }) => dates.has(takenAt ?? null)).map(this.item);
     },
-    picture: async (id: string) => `file:///cache/${id}`,
+    picture: async (id: string) => {
+      this.pictures.set(id, 100_000);
+      return `file:///cache/${id}`;
+    },
+    temporarySize: async () => [...this.pictures.values()].reduce((sum, bytes) => sum + bytes, 0),
+    clearTemporary: async () => this.pictures.clear(),
     mapPicture: async (file: string) => `/cache/map/${file.split('/').pop()}`,
     chooseMorePhotos: async () => {
       this.asked.push('choose');

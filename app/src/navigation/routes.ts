@@ -4,7 +4,7 @@ import type { NewGroup } from '../data/library';
 export type TabParams = { Globe: undefined; New: undefined; Memories: undefined; ProfileTab: NavigatorScreenParams<ProfileParams> | undefined };
 
 /** These open inside the Profile tab, so the tab bar stays visible. */
-export type ProfileParams = { Profile: undefined; Settings: undefined; HiddenAreas: undefined; Help: undefined; Privacy: undefined; About: undefined };
+export type ProfileParams = { Profile: undefined; Settings: undefined; HiddenAreas: undefined; Help: undefined; Privacy: undefined; Credits: undefined; Licenses: undefined; /** Its place in the list. */ License: { index: number } };
 
 export type RootParams = {
   Welcome: undefined;
