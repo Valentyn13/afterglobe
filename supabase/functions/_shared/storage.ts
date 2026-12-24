@@ -35,6 +35,12 @@ export async function linkToSend(key: string, bytes: number, { type, query = {} 
   return (await new AwsV4Signer({ ...keys, url, method: 'PUT', headers, signQuery: true, allHeaders: true }).sign()).url.toString();
 }
 
+/** A link to see a file. Anyone who has it can open the file, so it works for an hour only. */
+export async function linkToOpen(key: string) {
+  const url = `${STORAGE}${key}?X-Amz-Expires=${60 * 60}`;
+  return (await new AwsV4Signer({ ...keys, url, signQuery: true }).sign()).url.toString();
+}
+
 /** How many bytes have arrived, or null when there is no such file. */
 export async function sizeOf(key: string) {
   const answer = await send('HEAD', key);

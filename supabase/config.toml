@@ -21,6 +21,9 @@ verify_jwt = true
 [functions.finish-upload]
 verify_jwt = true
 
+[functions.open-files]
+verify_jwt = true
+
 # Our own database calls it, with a password of its own.
 [functions.delete-files]
 verify_jwt = false
