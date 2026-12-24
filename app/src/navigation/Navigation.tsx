@@ -1,8 +1,9 @@
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer, type InitialState, type NavigationState } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { useState } from 'react';
 import { TabBar } from '../components/TabBar';
-import { useSettings } from '../data/settings';
+import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
 import { MemoriesScreen } from '../screens/MemoriesScreen';
@@ -52,10 +53,20 @@ function TabScreens() {
   );
 }
 
+// Closing the app in the middle of the first launch must not send the user back to the start.
+function continueFirstLaunch(): InitialState | undefined {
+  const { firstLaunchDone, firstLaunch } = getSettings();
+  return firstLaunchDone || !firstLaunch.length ? undefined : { routes: firstLaunch };
+}
+function rememberFirstLaunch(state?: NavigationState) {
+  if (state && !getSettings().firstLaunchDone) saveSettings({ firstLaunch: state.routes.map(({ name, params }) => ({ name, params })) });
+}
+
 export function Navigation() {
   const { firstLaunchDone } = useSettings();
+  const [start] = useState(continueFirstLaunch);
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={theme} initialState={start} onStateChange={rememberFirstLaunch}>
       <Root.Navigator screenOptions={plain}>
         {!firstLaunchDone ? (
           <Root.Group>

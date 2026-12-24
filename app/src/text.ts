@@ -106,6 +106,14 @@ export const text = {
     button: 'Add more photos',
     short: 'More',
   },
+  firstPhotos: {
+    rule: { title: 'Only on your phone', body: 'Nothing has been uploaded. Tap a place and keep the photos you love to light up your globe.' },
+    // Design 1f: "They stay on your phone. We upload only the ones you keep."
+    offer: { title: { summer: 'Add your photos from this summer?', year: 'Add your photos from last year?' }, body: 'They stay on your phone.', add: 'Add photos' },
+    /** When there is nothing on the globe yet. */
+    addOffered: { summer: 'Add photos from this summer', year: 'Add photos from last year' },
+  },
+
   noPlaces: {
     title: 'No places yet',
     /** `recent`: only the last 2 weeks are on the globe. `limited`: the user chose which photos the app can see. */
@@ -196,7 +204,7 @@ export const text = {
       { title: 'Map', body: '© Mapbox, © OpenStreetMap' },
       { title: 'Earth picture', body: 'Land and sea: NASA Blue Marble. City lights: Solar System Scope, CC BY 4.0.' },
       { title: 'Town names', body: 'GeoNames, geonames.org, CC BY 4.0.' },
-      { title: 'Example photos', body: 'Sergei Gussev, Jay Mantri and rawpixel (CC0). @eugenivy_now, @spencerdavis, @davidkhlr and @aberdni on Unsplash.' },
+      { title: 'Example photos', body: 'Sergei Gussev, Jay Mantri, phatonlaphat thongsriphong, Benoît Prieur, Rudolfo Kithera, KafleG and rawpixel (CC0). @eugenivy_now, @darya_tryfanava, @renberrry, @levi_kyiv, @benedickt, @spencerdavis, @davidkhlr and @aberdni on Unsplash.' },
       { title: 'Fonts and icons', body: 'Inter and Schibsted Grotesk, SIL Open Font License 1.1. Lucide icons, ISC License.' },
     ],
   },

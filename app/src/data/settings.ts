@@ -16,6 +16,10 @@ export type Answers = {
 
 export type Settings = {
   firstLaunchDone: boolean;
+  /** The screens the user went through in an unfinished first launch, to continue there. */
+  firstLaunch: { name: string; params?: object }[];
+  /** After the first launch, the globe explains the rule and then offers the period from the last onboarding step. */
+  firstPhotos: 'rule' | 'offer' | 'done';
   showPhonePhotos: boolean;
   answers: Answers;
   /** The user closed the message about selected photos. */
@@ -30,7 +34,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { firstLaunchDone: false, showPhonePhotos: true, answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

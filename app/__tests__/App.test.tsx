@@ -3,6 +3,7 @@ import Mapbox from '@rnmapbox/maps';
 import App from '../App';
 import { getSettings, saveSettings } from '../src/data/settings';
 import type { TestPhone } from '../testing/phone';
+import { formatMonths, lastSummer } from '../src/data/dates';
 import { text } from '../src/text';
 import { map } from '../testing/map';
 
@@ -48,7 +49,7 @@ jest.useFakeTimers();
 const wait = () => act(() => jest.advanceTimersByTimeAsync(5000));
 
 const open = async (settings: Parameters<typeof saveSettings>[0]) => {
-  saveSettings({ firstLaunchDone: true, answers: {}, examplePhotos: false, showPhonePhotos: true, testOptions: false, testDots: false, testMemories: false, ...settings });
+  saveSettings({ firstLaunchDone: true, firstLaunch: [], firstPhotos: 'done', answers: {}, examplePhotos: false, showPhonePhotos: true, testOptions: false, testDots: false, testMemories: false, ...settings });
   act(() => { app = renderer.create(<App />); });
   await wait();
 };
@@ -148,7 +149,8 @@ test('photos are read only after the user agrees, and then they are on the globe
   expect(ask).toHaveBeenCalledWith(false, ['photo', 'video']);
   expect(dots()).toBe(3);
   button('Unplaced, 1 photo has no location');
-  tap('Phone photos');
+  expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+  tap('Close', 'Phone photos');
   expect(dots()).toBe(0);
 });
 
@@ -157,7 +159,7 @@ describe('the globe', () => {
   const network = require('expo-network').network;
   const { database } = require('../src/data/database') as typeof import('../src/data/database');
   const { refreshLibrary } = require('../src/data/library') as typeof import('../src/data/library');
-  const { photoStatus } = require('../src/data/photos') as typeof import('../src/data/photos');
+  const { checkPhotos, photoStatus } = require('../src/data/photos') as typeof import('../src/data/photos');
   const { globeView } = require('../src/globe/view') as typeof import('../src/globe/view');
   const { readLog } = require('../src/dev/log') as typeof import('../src/dev/log');
   const lastYear = new Date().getFullYear() - 1;
@@ -365,6 +367,164 @@ describe('the globe', () => {
     await (await database()).runAsync("INSERT INTO hidden_areas (name, lat, lng, meters) VALUES ('Home', 49.84, 24.03, 1000)");
     await act(refreshLibrary);
     expect(source().props.shape.features.map((dot: { geometry: { coordinates: number[] } }) => dot.geometry.coordinates[0])).toEqual([24.2]);
+  });
+
+  describe('the first launch', () => {
+    const summer = lastSummer();
+    /** Goes to the photo access screen. */
+    const answer = (older: string, miss = 'A beach') => {
+      tap('Get started', 'Continue', miss, 'Continue', 'My family', 'Continue', 'Continue', 'This week', 'Continue');
+      tap('Example photo 2', 'Keep this one', 'Continue', older, 'Continue');
+    };
+    const allow = async (access: 'all' | 'limited' | 'none') => {
+      ask.mockImplementationOnce(async () => {
+        phone.access = access;
+        return phone.permission();
+      });
+      tap('Continue');
+      await wait();
+    };
+    beforeEach(() => { phone.access = 'none'; });
+
+    test('the rule, then one offer of the chosen period, and one tap adds it', async () => {
+      phone.add(Date.now() - DAY);
+      phone.add(new Date(lastYear, 6, 5).getTime(), { lat: 1, lng: 2 });
+      await open({ firstLaunchDone: false });
+      answer('Last year');
+      await allow('all');
+      expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+      expect(() => button('Globe')).toThrow();
+      expect(dots()).toBe(1);
+      tap('Close');
+      button('Globe');
+      expect(titles()).toEqual(['Afterglobe', 'Add your photos from last year?']);
+      // Not answered yet, so it is still there after a restart.
+      act(() => app.unmount());
+      act(() => { app = renderer.create(<App />); });
+      await wait();
+      tap('Add photos');
+      await wait();
+      expect(dots()).toBe(2);
+      expect(map.flights[map.flights.length - 1].centerCoordinate).toEqual([2, 1]);
+      expect(titles()).toEqual(['Afterglobe']);
+      expect(getSettings().firstPhotos).toBe('done');
+    });
+
+    test('the offer for the summer names the months, and Not now ends it', async () => {
+      phone.add(Date.now());
+      await open({ firstLaunchDone: false });
+      answer('This summer');
+      await allow('all');
+      tap('Close');
+      expect(page()).toContain(`Add your photos from this summer?\n${formatMonths(summer.from, summer.until - 1)}. They stay on your phone.`);
+      tap('Not now');
+      expect(titles()).toEqual(['Afterglobe']);
+      button('Add older photos');
+      expect(phone.asked.filter(what => what.startsWith('scan'))).toHaveLength(1);
+    });
+
+    test.each([1, 2, 3, 4, 5, 6, 7, 8])('Skip on step %i goes to photo access, and nothing is offered', async step => {
+      phone.add(Date.now());
+      await open({ firstLaunchDone: false, answers: { miss: 'cafe', who: 'me', looked: 'week', keep: 0, older: 'year' } });
+      tap('Get started', ...Array(step - 1).fill('Continue').map((name, i) => (i === 5 ? 'Keep this one' : name)), 'Skip');
+      expect(titles().pop()).toBe('Put your photos on the globe');
+      await allow('all');
+      tap('Close');
+      expect(titles()).toEqual(['Afterglobe']);
+    });
+
+    test('Not now on step 8 means no offer', async () => {
+      phone.add(Date.now());
+      await open({ firstLaunchDone: false });
+      answer('Not now');
+      await allow('all');
+      tap('Close');
+      expect(titles()).toEqual(['Afterglobe']);
+    });
+
+    test('with selected photos all of them are shown, and no period is offered', async () => {
+      phone.select(phone.add(Date.now() - 900 * DAY));
+      phone.add(Date.now());
+      await open({ firstLaunchDone: false, selectedPhotosSeen: false });
+      answer('Last year');
+      await allow('limited');
+      expect(dots()).toBe(1);
+      expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+      tap('Close');
+      expect(titles()).toEqual(['Afterglobe', 'Showing 1 photo']);
+    });
+
+    test('refused, and allowed later in the settings', async () => {
+      phone.add(Date.now());
+      await open({ firstLaunchDone: false });
+      answer('Last year');
+      await allow('none');
+      expect(titles()).toEqual(['Afterglobe', 'Photo access is off']);
+      button('Globe');
+      phone.access = 'all';
+      act(() => { checkPhotos(); });
+      await wait();
+      expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+      tap('Close');
+      expect(titles()).toEqual(['Afterglobe', 'Add your photos from last year?']);
+    });
+
+    test('without recent photos it says so, and one tap adds the chosen period. The rule follows', async () => {
+      phone.add(new Date(lastYear, 6, 5).getTime());
+      await open({ firstLaunchDone: false });
+      answer('Last year');
+      await allow('all');
+      expect(titles()).toEqual(['Afterglobe', 'No places yet']);
+      button('Add older photos');
+      tap('Add photos from last year');
+      await wait();
+      expect(dots()).toBe(1);
+      expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+      tap('Close');
+      expect(titles()).toEqual(['Afterglobe']);
+    });
+
+    test('a closed app continues where the user was, and Back still works', async () => {
+      await open({ firstLaunchDone: false });
+      tap('Get started', 'Continue', 'A small café', 'Continue');
+      act(() => app.unmount());
+      act(() => { app = renderer.create(<App />); });
+      await wait();
+      expect(titles().pop()).toBe('Who was with you?');
+      expect(page()).toContain('Think of that café.');
+      tap('Back');
+      expect(titles().pop()).toBe('Which place do you miss most?');
+      tap('Skip');
+      act(() => app.unmount());
+      act(() => { app = renderer.create(<App />); });
+      await wait();
+      expect(titles().pop()).toBe('Put your photos on the globe');
+    });
+
+    test('another place on step 2 brings other photos, and the choice on step 6 starts again', async () => {
+      await open({ firstLaunchDone: false });
+      tap('Get started', 'Continue', 'A beach', 'Continue', 'Just me', 'Continue', 'Continue', 'This month', 'Continue', 'Example photo 2', 'Keep this one');
+      expect(page()).toContain('A beach, just me');
+      tap('Back', 'Back', 'Back', 'Back', 'Back', 'A big view', 'Continue', 'Continue', 'Continue', 'Continue');
+      expect(() => tap('Keep this one')).toThrow('turned off');
+    });
+
+    test('the test option starts it again, and keeps the memories', async () => {
+      phone.access = 'all';
+      const id = phone.add(Date.now());
+      phone.add(Date.now());
+      await open({ testOptions: true });
+      const { id: item } = (await (await database()).getFirstAsync('SELECT id FROM items WHERE phone_id = ?', id)) as { id: number };
+      await (await database()).runAsync("INSERT INTO kept (item_id, kept_at, preview) VALUES (?, 1, 'a.jpg')", item);
+      tap('Profile', 'Show first launch again');
+      await wait();
+      expect(titles()).toEqual(['See your photos where you took them']);
+      expect(await (await database()).getAllAsync('SELECT id FROM items')).toEqual([{ id: item }]);
+      tap('Get started', 'Skip', 'Continue');
+      await wait();
+      expect(titles()).toEqual(['Afterglobe', 'Only on your phone']);
+      expect(dots()).toBe(2);
+    });
   });
 
   test('the test options are hidden behind the version, and hide the real photos', async () => {

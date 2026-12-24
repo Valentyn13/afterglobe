@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { text } from '../text';
 import { colors, margin, TOUCH } from '../theme/theme';
@@ -50,10 +50,21 @@ export function QuestionPage({ picture, belowPicture, header, title, body, butto
   const { height } = useWindowDimensions();
   // Below the back button, so large text that scrolls does not go under it.
   const top = insets.top + TOP + TOUCH;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const long = useRef(0);
   return (
     <View style={styles.screen}>
       {picture}
-      <ScrollView alwaysBounceVertical={false} style={[styles.grow, { marginTop: top }]} contentContainerStyle={[styles.question, belowPicture && { paddingTop: Math.max(20, height - 546 - top) }]}>
+      <ScrollView
+        ref={scroll}
+        alwaysBounceVertical={false}
+        // An answer can add a reply at the end. On a small phone it would be out of sight.
+        onContentSizeChange={(_, size) => {
+          if (long.current && size > long.current) scroll.current?.scrollToEnd();
+          long.current = size;
+        }}
+        style={[styles.grow, { marginTop: top }]}
+        contentContainerStyle={[styles.question, belowPicture && { paddingTop: Math.max(20, height - 546 - top) }]}>
         <Txt accessibilityRole="header" kind="largeTitle">{title}</Txt>
         <Txt color="textSecondary" style={styles.body}>{body}</Txt>
         {children}

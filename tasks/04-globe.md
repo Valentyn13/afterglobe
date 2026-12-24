@@ -7,7 +7,7 @@ Read PRD sections 4.4, 4.6 and 4.9. Designs: `1. Globe`, `1b`, `1c`, `1d`, `1e`,
 ## The map
 
 - Mapbox style `mapbox://styles/mapbox/dark-v11` on a globe, with the atmosphere colors from the test app.
-- The designs show the Earth at night with city lights. Mapbox's dark style does not look like that. **Build with the dark style first,** then show the user and ask whether they want the night look. It would need its own map images.
+- The designs show the Earth at night with city lights. Mapbox's dark style does not look like that. **Build with the dark style first,** then show the user and ask whether they want the night look. It would need its own map images. **Decided on 24 December 2026: keep the dark map for now.**
 - Open at the newest photo with a place. With no such photo, show the whole globe.
 - Keep the blank-globe check from the test app. If it finds a blank globe, try leaving and re-entering the screen, and record it in a development log.
 

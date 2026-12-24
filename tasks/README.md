@@ -42,8 +42,8 @@ Update the status here as you go.
 | 1 | [Project setup](01-project-setup.md) | Done on 23 December 2026. Tested on an Android 14 emulator and an iPhone 17 simulator (iOS 27.2), not on a real phone |
 | 2 | [Look, shared parts and navigation](02-design-and-navigation.md) | Done on 24 December 2026. Tested on an Android 16 emulator (small, normal and large size, and 130% text) and an iPhone 16 simulator (iOS 18.5), not on a real phone. Screens that later tasks build say "Not ready yet" |
 | 3 | [Photos and storage](03-photos-and-storage.md) | Done on 24 December 2026. Tested with example photos on an Android 14 emulator and an iPhone 16 simulator (iOS 18.5), up to 3,000 photos, not on a real phone. Not tested: iCloud downloads. Adding a month and keeping work, but their screens come in tasks 5 and 6. Until then they are under Profile in development builds |
-| 4 | [Globe](04-globe.md) | Built on 24 December 2026, but not finished: the user has not tried it on their phone or chosen between the dark map and the night Earth. Tested with example photos on an Android 14 emulator (normal and small size) and an iPhone 17 simulator (iOS 27.2). The globe showed in 10 cold starts in a row on both. 20,000 test photos with 500 test memories moved at 60 frames a second on the emulator. Not tested: a real phone, a small iPhone, and an iPhone without internet |
-| 5 | [First launch](05-first-launch.md) | To do |
+| 4 | [Globe](04-globe.md) | Built on 24 December 2026, but not finished: the user has not tried it on their phone. They said "Not now" to installing it, so ask again after task 5. Tested with example photos on an Android 14 emulator (normal and small size) and an iPhone 17 simulator (iOS 27.2). The globe showed in 10 cold starts in a row on both. 20,000 test photos with 500 test memories moved at 60 frames a second on the emulator. Not tested: a real phone, a small iPhone, and an iPhone without internet |
+| 5 | [First launch](05-first-launch.md) | Built on 24 December 2026, but not finished: the user has not gone through it on their phone or checked the new texts. Tested with example photos on an Android 14 emulator (normal and small size), an iPhone 17 simulator (iOS 27.2) and an iPhone SE simulator (iOS 18.5): all photos, selected photos, refused, allowed later, nothing recent, no places, and closing the app in the middle. Large text was checked on the small Android size. Not tested: a real phone, and a screen reader |
 | 6 | [New, Keep, Place view and viewer](06-keep-and-view.md) | To do |
 | 7 | [Unplaced and hidden areas](07-unplaced-and-hidden-areas.md) | To do |
 | 8 | [Memories, Profile and Settings](08-memories-profile-settings.md) | To do |
@@ -75,7 +75,7 @@ Rules:
 ## Decided by the user
 
 - React Native with **plain `ios` and `android` folders**. Not full Expo: only the Expo modules we need.
-- **Mapbox** for the globe.
+- **Mapbox** for the globe, with its **dark map** for now (24 December 2026). The night Earth with city lights from the designs can come later, as its own task.
 - The globe starts with the **last 2 weeks** of photos. The user adds older ones when they want to.
 - Onboarding screen 8 asks which older photos to add first.
 - No login and no cloud in this phase.

@@ -2,6 +2,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLibrary } from '../data/library';
+import { useFirstPhotos } from '../globe/FirstPhotos';
 import type { TabParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin, radius } from '../theme/theme';
@@ -22,6 +23,8 @@ export const useTabBarSpace = () => useBottom() + HEIGHT + 20;
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const bottom = useBottom();
   const library = useLibrary();
+  // The first message on the globe takes the place of the bar.
+  if (useFirstPhotos().rule && state.index === 0) return null;
   return (
     <View accessibilityRole="tablist" style={[styles.bar, { bottom }]}>
       {state.routes.map((route, i) => {

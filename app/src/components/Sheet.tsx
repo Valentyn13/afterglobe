@@ -7,12 +7,14 @@ import { Icon, type IconName } from './Icon';
 import { RoundButton } from './RoundButton';
 import { Txt } from './Txt';
 
-type FloatingProps = { icon?: IconName; title: string; body: string; children?: ReactNode; /** Only for a message that the user does not need again. */ onClose?: () => void };
+type FloatingProps = { icon?: IconName; title: string; body: string; children?: ReactNode; /** Only for a message that the user does not need again. */ onClose?: () => void; /** Fills the end of the screen, in place of the tab bar. The user can pull it down. */ atEdge?: boolean };
 
 /** A message over the globe, above the tab bar. The buttons are its children. */
-export function FloatingSheet({ icon, title, body, children, onClose }: FloatingProps) {
+export function FloatingSheet({ icon, title, body, children, onClose, atEdge }: FloatingProps) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.floating}>
+    <View style={[styles.floating, atEdge && [styles.atEdge, { paddingBottom: insets.bottom + 16 }]]}>
+      {atEdge && <View style={styles.handle} />}
       <View style={styles.floatingTitle}>
         {icon && <Icon name={icon} size={22} color="textSecondary" />}
         <Txt accessibilityRole="header" kind="title" style={styles.grow}>{title}</Txt>
@@ -74,6 +76,8 @@ export function BottomSheet({ title, body, onClose, children, footer }: BottomPr
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   floating: { paddingHorizontal: 19, paddingTop: 15, paddingBottom: 19, borderRadius: radius.sheet, borderWidth: 1, borderColor: colors.glassEdge, backgroundColor: colors.surfaceOverGlobe },
+  atEdge: { paddingTop: 7, borderRadius: radius.bottomSheet },
+  handle: { alignSelf: 'center', width: 36, height: 5, marginBottom: 14, borderRadius: 3, backgroundColor: colors.track },
   floatingTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   // It must not make the title taller.
   floatingClose: { marginVertical: -9, marginRight: -7 },

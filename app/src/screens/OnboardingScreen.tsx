@@ -26,13 +26,33 @@ const PLACES: Record<NonNullable<Answers['miss']>, ImageSourcePropType> = {
   cafe: require('../../assets/photos/coffee-table.jpg'),
 };
 
-/** Task 5 chooses these by the answer to screen 2. */
-const TO_KEEP: ImageSourcePropType[] = [
-  require('../../assets/photos/portugal-beach.jpg'),
-  require('../../assets/photos/portugal-sunset.jpg'),
-  require('../../assets/photos/portugal-cove.jpg'),
-  require('../../assets/photos/lisbon-bridge.jpg'),
-];
+/** The photos on steps 6 and 7. */
+const TO_KEEP: Record<NonNullable<Answers['miss']>, ImageSourcePropType[]> = {
+  beach: [
+    require('../../assets/photos/portugal-beach.jpg'),
+    require('../../assets/photos/portugal-sunset.jpg'),
+    require('../../assets/photos/portugal-cove.jpg'),
+    require('../../assets/photos/lisbon-bridge.jpg'),
+  ],
+  street: [
+    require('../../assets/photos/lviv-evening-street.jpg'),
+    require('../../assets/photos/lviv-street-day.jpg'),
+    require('../../assets/photos/lisbon-street-bica.jpg'),
+    require('../../assets/photos/rome-trastevere.jpg'),
+  ],
+  view: [
+    require('../../assets/photos/rome-aerial.jpg'),
+    require('../../assets/photos/lisbon-view.jpg'),
+    require('../../assets/photos/lviv-aerial.jpg'),
+    require('../../assets/photos/lviv-hills.jpg'),
+  ],
+  cafe: [
+    require('../../assets/photos/coffee-latte.jpg'),
+    require('../../assets/photos/coffee-table.jpg'),
+    require('../../assets/photos/lisbon-nata.jpg'),
+    require('../../assets/photos/lviv-rain.jpg'),
+  ],
+};
 
 const save = (change: Answers) => saveSettings({ answers: { ...getSettings().answers, ...change } });
 const list = <Id extends string>(answers: Record<Id, string>) => Object.entries(answers) as [Id, string][];
@@ -40,8 +60,19 @@ const list = <Id extends string>(answers: Record<Id, string>) => Object.entries(
 export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Onboarding'>) {
   const { step } = route.params;
   const { answers } = useSettings();
-  const next = () => (step < STEPS ? navigation.dispatch(StackActions.push('Onboarding', { step: step + 1 })) : navigation.navigate('PhotoAccess'));
-  const header = <OnboardingHeader step={step} of={STEPS} onSkip={() => navigation.navigate('PhotoAccess')} />;
+  const miss = answers.miss ?? 'beach';
+  const next = () => {
+    // A second quick tap must not open the next step twice.
+    if (!navigation.isFocused()) return;
+    if (step < STEPS) navigation.dispatch(StackActions.push('Onboarding', { step: step + 1 }));
+    else navigation.navigate('PhotoAccess');
+  };
+  const skip = () => {
+    // The app offers older photos only to users who asked for them.
+    save({ older: undefined });
+    navigation.navigate('PhotoAccess');
+  };
+  const header = <OnboardingHeader step={step} of={STEPS} onSkip={skip} />;
   const page = { header, onPress: next, button: text.continue };
   const question = (answered: unknown) => ({ header, button: { title: text.continue, onPress: next, disabled: answered == null } });
 
@@ -53,19 +84,17 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
         <QuestionPage {...question(answers.miss)} title={words.miss.title} body={words.miss.body}>
           <Pairs grow style={styles.places}>
             {list(words.miss.answers).map(([id, title]) => (
-              <AnswerPhoto key={id} title={title} photo={PLACES[id]} selected={answers.miss === id} onPress={() => save({ miss: id })} />
+              <AnswerPhoto key={id} title={title} photo={PLACES[id]} selected={answers.miss === id} onPress={() => save(id === answers.miss ? {} : { miss: id, keep: undefined })} />
             ))}
           </Pairs>
         </QuestionPage>
       );
-    case 3: {
-      const miss = answers.miss ?? 'beach';
+    case 3:
       return (
         <QuestionPage {...question(answers.who)} belowPicture picture={<TopPicture photo={PLACES[miss]} />} title={words.who.title} body={words.who.body[miss]}>
           <Rows answers={words.who.answers} selected={answers.who} onSelect={who => save({ who })} />
         </QuestionPage>
       );
-    }
     case 4:
       return (
         <PicturePage
@@ -105,7 +134,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
           body={words.keep.body}
           button={{ title: words.keep.button, kind: 'kept', onPress: next, disabled: answers.keep == null }}>
           <Pairs style={styles.toKeep}>
-            {TO_KEEP.map((photo, i) => (
+            {TO_KEEP[miss].map((photo, i) => (
               <PhotoTile key={i} photo={photo} label={words.keep.photo(i + 1)} state={answers.keep === i ? 'kept' : 'normal'} onPress={() => save({ keep: i })} style={styles.keepTile} />
             ))}
           </Pairs>
@@ -121,9 +150,9 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
             <Earth>
               <Dots />
               <View style={styles.glow} />
-              <EarthPhoto photo={TO_KEEP[answers.keep ?? 0]} size={56} kept={1} left={73} top={422} />
+              <EarthPhoto photo={TO_KEEP[miss][answers.keep ?? 0]} size={56} kept={1} left={73} top={422} />
               <Txt kind="footnoteStrong" allowFontScaling={false} style={styles.memory}>
-                {`${words.miss.answers[answers.miss ?? 'beach']}, ${words.lights.with[answers.who ?? 'me']}`}
+                {`${words.miss.answers[miss]}, ${words.lights.with[answers.who ?? 'me']}`}
               </Txt>
             </Earth>
           }

@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import { useRef } from 'react';
 import { Earth, EarthPhoto } from '../components/Earth';
 import { PicturePage } from '../components/FirstLaunch';
 import { askForPhotos } from '../data/photos';
@@ -19,7 +20,13 @@ export function WelcomeScreen() {
 
 /** Explains why the app needs the photos, before the phone asks. */
 export function PhotoAccessScreen() {
-  // The globe opens after any answer. It also works without photos.
-  const ask = () => askForPhotos().catch(error => console.warn('Photo access failed', error)).then(() => saveSettings({ firstLaunchDone: true }));
+  const asking = useRef(false);
+  const ask = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    await askForPhotos().catch(error => console.warn('Photo access failed', error));
+    // The globe opens after any answer. It also works without photos.
+    saveSettings({ firstLaunchDone: true, firstLaunch: [], firstPhotos: 'rule' });
+  };
   return <PicturePage picture={<Earth />} {...text.access} button={text.continue} gap={54} onPress={ask} />;
 }
