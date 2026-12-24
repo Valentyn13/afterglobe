@@ -97,3 +97,11 @@ The app must not ask for the phone's own location. The map package adds that per
 | `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
 
 The app icon is temporary.
+
+## The server
+
+The `supabase` folder at the top of the repository has the tables, the functions and the login settings. Its tests run in a small Postgres on your computer and send nothing to Supabase:
+
+```bash
+cd ../supabase/tests && npm install && npm test
+```
