@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
+import type { Grouping, Splitting } from '../globe/groups';
+import type { Look } from '../globe/looks';
 import type { text } from '../text';
 
 type Onboarding = typeof text.onboarding;
@@ -21,10 +23,16 @@ export type Settings = {
   /** After the first launch, the globe explains the rule and then offers the period from the last onboarding step. */
   firstPhotos: 'rule' | 'offer' | 'done';
   showPhonePhotos: boolean;
+  /** Which map style the globe has. */
+  look: Look;
+  /** How soon photos become one group when the user zooms out. */
+  grouping: Grouping;
+  /** How soon a group becomes smaller groups when the user zooms in. */
+  splitting: Splitting;
   answers: Answers;
   /** The user closed the message about selected photos. */
   selectedPhotosSeen: boolean;
-  /** Shows the test options in Profile, also in the real app. See AboutScreen. */
+  /** Shows the test options in Profile, also in the real app. See SettingsScreen. */
   testOptions: boolean;
   /** Test options: many made-up photos and kept memories on the globe. */
   testDots: boolean;
@@ -34,7 +42,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

@@ -1,18 +1,19 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type FlatList } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { EmptyState, Notice, Progress } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
 import { formatLength } from '../components/PhotoTile';
-import { Header } from '../components/Screen';
-import { SideBySide } from '../components/Sheet';
+import { BottomShade, Footer, Header, useHeaderSpace } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
 import { isMadeUp, useKeep } from '../components/useKeep';
+import { keepAll, removeKept, type KeepResult } from '../data/keeping';
 import { formatDates, useLibrary, type Item } from '../data/library';
 import { count, LIMITS, roomLeft, thatFit, tooLong } from '../data/limits';
+import { photoStatus } from '../data/photos';
 import { useSettings } from '../data/settings';
 import { globeView } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
@@ -21,174 +22,230 @@ import { margin } from '../theme/theme';
 
 const words = text.place;
 const NONE: ReadonlySet<number> = new Set();
+/** Anything can move, also a long video. */
+const allOn = () => false;
 
-/** Everything from one place, to look at and to keep. From New it opens with selecting already on. */
+type Hint = { title: string; body?: string; error?: boolean; action?: { title: string; onPress: () => void } };
+
+/**
+ * Everything from one place. The ticks show what is kept. A tap opens a photo, and holding it keeps it or takes it
+ * off the globe right away, so there is no mode for that. Only moving many at once needs to know which ones first.
+ */
 export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Place'>) {
   const { id, name, items: ids, choose } = route.params;
   const insets = useSafeAreaInsets();
   const { dots, used, areas } = useLibrary();
   const { showPhonePhotos } = useSettings();
-  const list = useRef<FlatList>(null);
-  const [picked, setPicked] = useState<ReadonlySet<number> | null>(choose ? NONE : null);
-  const [hint, setHint] = useState<{ title: string; body: string } | null>(null);
+  const { access } = photoStatus.use();
+  /** The ones to move. Null when the user is not moving anything. */
+  const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
+  const [hint, setHint] = useState<Hint | null>(null);
+  /** What the user just changed, until the library says the same. So the tick changes at once. */
+  const [wanted, setWanted] = useState<ReadonlyMap<number, boolean>>(new Map());
   const { keep, progress, failed, clear } = useKeep();
+  const top = useHeaderSpace();
+  const [footerHeight, setFooterHeight] = useState(0);
 
   // A group on the globe can hold several towns. Photos that the user moves to another one leave this screen.
   const [towns] = useState(() => {
     const at = new Set(choose ? [] : ids);
     return new Set(dots.filter(item => at.has(item.id)).map(item => item.townId));
   });
-  const { all, sections } = useMemo(() => {
+  const here = useMemo(() => {
     const only = ids && new Set(ids);
-    const here = dots.filter(item => (only ? only.has(item.id) && (!towns.size || towns.has(item.townId)) : item.townId === id) && (item.cover || showPhonePhotos || choose));
-    const kept = here.filter(item => item.cover);
-    const phone = here.filter(item => !item.cover);
-    return {
-      all: [...kept, ...phone],
-      sections: [
-        { title: kept.length ? words.kept : undefined, items: kept },
-        { title: kept.length ? words.phone : undefined, items: phone },
-      ],
-    };
-  }, [dots, ids, id, towns, choose, showPhonePhotos]);
+    return dots.filter(item => (only ? only.has(item.id) && (!towns.size || towns.has(item.townId)) : item.townId === id));
+  }, [dots, ids, id, towns]);
+  // Kept ones come first when the screen opens. After that nothing changes its place, so the user finds a photo where they held it.
+  const [first] = useState<ReadonlySet<number>>(() => new Set(here.filter(item => item.cover).map(item => item.id)));
+  const [seen] = useState(() => new Set(first));
+  const all = useMemo(() => {
+    const shown = here.filter(item => item.cover || showPhonePhotos || choose || seen.has(item.id));
+    // Also one that the user takes off the globe while phone photos are hidden can be kept again.
+    for (const item of shown) seen.add(item.id);
+    return shown.sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || (b.takenAt ?? -Infinity) - (a.takenAt ?? -Infinity) || b.id - a.id);
+  }, [here, showPhonePhotos, choose, first, seen]);
+  const sections = useMemo(() => [{ items: all }], [all]);
 
-  const canKeep = useMemo(() => all.filter(item => !item.cover && !tooLong(item)), [all]);
-  const chosen = picked ? canKeep.filter(item => picked.has(item.id)) : [];
-  const fits = thatFit(chosen, used);
-  const pick = (items: Item[]) => {
-    setHint(null);
-    clear();
-    setPicked(new Set(items.map(item => item.id)));
-  };
+  useEffect(() => {
+    setWanted(before => {
+      if (!before.size) return before;
+      const now = new Map(dots.map(item => [item.id, !!item.cover]));
+      const after = new Map([...before].filter(([one, kept]) => now.has(one) && now.get(one) !== kept));
+      return after.size === before.size ? before : after;
+    });
+  }, [dots, wanted]);
+  const isKept = useCallback((item: Item) => wanted.get(item.id) ?? !!item.cover, [wanted]);
+  const want = (item: Item, kept: boolean | null) =>
+    setWanted(before => {
+      const after = new Map(before);
+      if (kept == null) after.delete(item.id);
+      else after.set(item.id, kept);
+      return after;
+    });
 
-  const selecting = !!picked;
+  const kept = all.filter(isKept);
+  const canKeep = all.filter(item => !isKept(item) && !tooLong(item));
+  const moving = !!picked;
+  const busy = !!progress;
   const stop = useCallback(() => {
     setHint(null);
-    if (choose) navigation.goBack();
-    else setPicked(null);
-  }, [choose, navigation]);
-  useBack(selecting && !choose, stop);
+    setPicked(null);
+  }, []);
+  useBack(moving, stop);
 
-  const look = useCallback((item: Item) => navigation.navigate('Viewer', { ids: all.map(other => other.id), id: item.id }), [navigation, all]);
-  const busy = !!progress;
-  const toggle = useCallback(
-    (item: Item) => {
-      if (busy) return;
-      if (item.cover) return look(item);
-      if (tooLong(item)) return setHint(text.keep.long(formatLength(item.seconds)));
-      setHint(null);
-      clear();
-      setPicked(before => {
-        const after = new Set(before);
-        if (!after.delete(item.id)) after.add(item.id);
-        return after;
-      });
-    },
-    [busy, look, clear],
-  );
-  const hold = useCallback(
-    (item: Item) => {
-      if (selecting) return look(item);
-      setPicked(NONE);
-      toggle(item);
-    },
-    [selecting, look, toggle],
-  );
+  const isFull = (video: boolean): Hint => text.keep[areas.length ? 'fullHidden' : 'full'](video, LIMITS[video ? 'videos' : 'photos']);
+  /** Says why something was not kept. */
+  const explain = ({ refused }: KeepResult, items: Item[]) => {
+    const [one] = refused;
+    const item = one && items.find(other => other.id === one.id);
+    if (one?.why === 'noPlace') setHint(text.keep.noPlace);
+    if (one?.why === 'full' && item) setHint(isFull(item.video));
+  };
 
-  async function keepThese(items: Item[]) {
+  const change = async (item: Item) => {
+    if (busy || wanted.has(item.id)) return;
+    clear();
+    setHint(null);
+    if (isMadeUp(item)) return setHint(text.keep.madeUp);
+    if (item.cover) {
+      // Holding it again would not bring this one back, so the app asks first.
+      if (!item.phoneId || access === 'none') return navigation.navigate('RemoveKept', { id: item.id, stay: true });
+      want(item, false);
+      try {
+        await removeKept(item.id);
+        AccessibilityInfo.announceForAccessibility(words.removed);
+      } catch (error) {
+        console.warn('A memory could not be removed', error);
+        want(item, null);
+        setHint({ ...text.remove.failed, error: true });
+      }
+      return;
+    }
+    if (tooLong(item)) return setHint(text.keep.long(formatLength(item.seconds)));
+    if (!roomLeft(used)[item.video ? 'videos' : 'photos']) return setHint(isFull(item.video));
+    want(item, true);
+    const result = await keepAll([item.id]).catch((error): KeepResult => {
+      console.warn('A photo could not be kept', error);
+      return { kept: [], failed: [item.id], refused: [] };
+    });
+    if (result.kept.length) return AccessibilityInfo.announceForAccessibility(text.keep.done(1));
+    want(item, null);
+    if (result.failed.length) setHint({ ...text.keep.failed(1), error: true, action: { title: text.tryAgain, onPress: () => { change(item); } } });
+    else explain(result, [item]);
+  };
+
+  const keepThese = async (items: Item[]) => {
     if (items.some(isMadeUp)) return setHint(text.keep.madeUp);
     setHint(null);
     const result = await keep(items);
-    const kept = items.filter(item => result.kept.includes(item.id));
-    // What is left stays selected, so the user can try again.
-    if (result.failed.length || result.refused.length) {
-      setPicked(new Set(result.failed));
-      const [refused] = result.refused;
-      const item = refused && items.find(({ id: other }) => other === refused.id);
-      if (refused?.why === 'noPlace') setHint(text.keep.noPlace);
-      if (refused?.why === 'full' && item) setHint(text.keep[areas.length ? 'fullHidden' : 'full'](item.video, LIMITS[item.video ? 'videos' : 'photos']));
-      return;
+    explain(result, items);
+    // One tap changed many, so one tap can also take it back.
+    if (result.kept.length > 1 && !result.failed.length && !result.refused.length) setHint({ title: text.keep.done(result.kept.length), action: { title: words.undo, onPress: () => { takeBack(result.kept); } } });
+  };
+  const takeBack = async (which: number[]) => {
+    setHint(null);
+    setWanted(new Map(which.map(one => [one, false])));
+    for (const one of which) {
+      try {
+        await removeKept(one);
+      } catch (error) {
+        console.warn('A memory could not be removed', error);
+        setWanted(new Map());
+        return setHint({ ...text.remove.failed, error: true });
+      }
     }
-    if (choose) {
-      // They fly to their place on the globe.
-      globeView.set({ year: null, goTo: { id: kept[0].id }, landing: { items: kept, place: name } });
-      if (navigation.isFocused()) navigation.popTo('Tabs', { screen: 'Globe' });
-    } else {
-      setPicked(null);
-      list.current?.scrollToOffset({ offset: 0, animated: true });
-    }
-  }
+  };
+  const keepEverything = () => {
+    clear();
+    const fits = thatFit(canKeep, used);
+    if (fits.length === canKeep.length) return keepThese(canKeep);
+    const [left, more] = [roomLeft(used), count(canKeep)];
+    setHint({
+      ...(areas.length ? text.keep.overHidden : text.keep.over(left, { photos: Math.max(0, more.photos - left.photos), videos: Math.max(0, more.videos - left.videos) })),
+      action: fits.length ? { title: text.keep.whatFits, onPress: () => { keepThese(fits); } } : undefined,
+    });
+  };
 
+  const look = (item: Item) => navigation.navigate('Viewer', { ids: all.map(other => other.id), id: item.id });
+  const pick = (item: Item) =>
+    setPicked(before => {
+      const after = new Set(before);
+      if (!after.delete(item.id)) after.add(item.id);
+      return after;
+    });
+  const chosen = picked ? all.filter(item => picked.has(item.id)) : [];
+  const allPicked = chosen.length === all.length;
   const move = () => {
     if (chosen.some(isMadeUp)) return setHint(text.keep.madeUp);
     navigation.navigate('PlaceOnMap', { items: chosen.map(item => item.id) });
   };
 
-  const over = chosen.length > fits.length;
-  const wanted = count(chosen);
-  const left = roomLeft(used);
-  const allPicked = canKeep.length > 0 && chosen.length === canKeep.length;
+  // From New: these fly to their place on the globe.
+  const added = choose ? all.filter(item => item.cover && !first.has(item.id)) : [];
+  const seeGlobe = () => {
+    globeView.set({ year: null, goTo: { id: added[0].id }, landing: { items: added, place: name }, changed: null });
+    navigation.popTo('Tabs', { screen: 'Globe' });
+  };
+
   const message = failed.length ? (
     <Notice kind="error" {...text.keep.failed(failed.length)} action={{ title: text.tryAgain, onPress: () => { keepThese(all.filter(item => failed.includes(item.id))); } }} />
-  ) : over ? (
-    <Notice
-      {...(areas.length ? text.keep.overHidden : text.keep.over(left, { photos: Math.max(0, wanted.photos - left.photos), videos: Math.max(0, wanted.videos - left.videos) }))}
-      action={fits.length ? { title: text.keep.onlyFirst, onPress: () => pick(fits) } : undefined}
-    />
   ) : (
-    hint && <Notice {...hint} />
+    hint && <Notice kind={hint.error ? 'error' : undefined} title={hint.title} body={hint.body} action={hint.action} />
   );
-
-  const end = picked
-    ? !busy && canKeep.length > 0 && <Button small kind="quiet" title={allPicked ? words.none : words.all} accessibilityLabel={allPicked ? words.noneLabel : words.allLabel} onPress={() => pick(allPicked ? [] : canKeep)} />
-    : canKeep.length > 0 && <Button small kind="quiet" title={words.select} onPress={() => setPicked(NONE)} />;
-  const kept = all.filter(item => item.cover).length;
+  const end = !all.length || busy ? undefined : picked ? (
+    <Button small kind="quiet" title={allPicked ? words.none : words.all} accessibilityLabel={allPicked ? words.noneLabel : words.allLabel} onPress={() => setPicked(allPicked ? NONE : new Set(all.map(item => item.id)))} />
+  ) : (
+    !choose && <Button small kind="quiet" title={text.viewer.move} accessibilityLabel={words.moveLabel} onPress={() => { clear(); setHint(null); setPicked(NONE); }} />
+  );
+  const footer = progress ? (
+    <View style={styles.progress}><Progress title={text.keep.keeping} {...progress} /></View>
+  ) : picked ? (
+    <>
+      {message}
+      <Button title={words.moveButton(chosen.length)} disabled={!chosen.length} onPress={move} />
+    </>
+  ) : message || added.length ? (
+    <>
+      {message}
+      {added.length > 0 && <Button title={text.placeOnMap.seeGlobe} onPress={seeGlobe} />}
+    </>
+  ) : null;
   return (
     <View style={styles.screen}>
-      <Header title={!picked ? name : chosen.length ? words.selected(chosen.length) : words.choosing} onBack={picked ? stop : navigation.goBack} cancel={selecting} end={end} />
       {!all.length ? (
         <EmptyState icon="images" {...words.empty} />
       ) : (
         <PhotoGrid
-          ref={list}
           sections={sections}
           picked={picked}
-          onPress={picked ? toggle : look}
-          onLongPress={hold}
-          bottom={insets.bottom + 20}
+          off={allOn}
+          isKept={isKept}
+          hint={picked ? undefined : words.holdHint}
+          onPress={picked ? pick : look}
+          onLongPress={picked ? look : change}
+          bottom={footer ? footerHeight : insets.bottom + 20}
           header={
-            <View style={styles.facts}>
-              <Txt kind="subheadStrong">{picked ? name : words.items(all.length, kept)}</Txt>
-              <Txt kind="footnote" color="textSecondary">{picked ? words.hint : formatDates(all.map(item => item.takenAt))}</Txt>
+            <View style={[styles.facts, { paddingTop: top + 14 }]}>
+              <View style={styles.words}>
+                <Txt kind="subheadStrong">{picked ? name : words.items(all.length, kept.length)}</Txt>
+                <Txt kind="footnote" color="textSecondary">{picked ? words.moveHint : formatDates(all.map(item => item.takenAt))}</Txt>
+                {!picked && <Txt kind="footnote" color="textSecondary">{words.hint}</Txt>}
+              </View>
+              {!picked && !busy && canKeep.length > 0 && <Button small kind="quiet" title={words.keepAll(canKeep.length)} onPress={keepEverything} />}
             </View>
           }
         />
       )}
-      {picked && all.length > 0 && (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-          {progress ? (
-            <View style={styles.progress}><Progress title={text.keep.keeping} {...progress} /></View>
-          ) : (
-            <>
-              {message}
-              <SideBySide>
-                {/* One tap can give many photos a wrong place, so many can also move at once. */}
-                {!choose && <Button kind="quiet" title={text.viewer.move} disabled={!chosen.length} onPress={move} style={styles.move} />}
-                <Button kind="kept" title={text.keep.button(chosen.length)} disabled={!chosen.length || over} onPress={() => { keepThese(chosen); }} style={styles.keep} />
-              </SideBySide>
-            </>
-          )}
-        </View>
-      )}
+      {footer && all.length > 0 ? <Footer bottom={insets.bottom + 16} onHeight={setFooterHeight}>{footer}</Footer> : <BottomShade />}
+      <Header over title={!picked ? name : chosen.length ? words.selected(chosen.length) : words.choosing} onBack={picked ? stop : navigation.goBack} cancel={moving} end={end} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  facts: { paddingHorizontal: margin.screen, paddingTop: 14, paddingBottom: 12, gap: 2 },
-  footer: { paddingHorizontal: margin.screen, paddingTop: 12, gap: 12 },
-  move: { flex: 1 },
-  keep: { flex: 2 },
+  // With large text the button goes below the words.
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, paddingHorizontal: margin.screen, paddingBottom: 12 },
+  words: { flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: 2 },
   progress: { minHeight: 50, justifyContent: 'center' },
 });

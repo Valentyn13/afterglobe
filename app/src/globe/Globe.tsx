@@ -3,22 +3,22 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
 import type { Dot } from '../data/library';
+import { useSettings } from '../data/settings';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
-import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, GROUP_RADIUS, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from './groups';
+import { COVER_NAME, COVER_TOWN, coverName, GROUP_PROPERTIES, isWide, looksBlank, nearest, newest, PICTURE, toShape, townOf, viewsOf, type Tapped } from './groups';
+import { LOOKS } from './looks';
 import { useCovers } from './useCovers';
 import { globeView } from './view';
 
 Mapbox.setAccessToken(MAPBOX_KEY);
 Mapbox.setTelemetryEnabled(false);
 
-export const MAP_STYLE = 'mapbox://styles/mapbox/dark-v11';
-
 type Place = { center: [lng: number, lat: number]; zoom: number };
 const WHOLE_GLOBE: Place = { center: [15, 50], zoom: 1 };
 /** Close enough to see the countries around a photo. */
-const near = ({ lng, lat }: Dot, zoom = 2): Place => ({ center: [lng, lat], zoom });
+const near = ({ lng, lat }: { lng: number; lat: number }, zoom = 2): Place => ({ center: [lng, lat], zoom });
 /** Close enough to see where a new memory is. */
 const MEMORY_ZOOM = 5;
 
@@ -46,7 +46,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
   const { year, goTo } = globeView.use();
   const map = useRef<MapView>(null);
   const camera = useRef<Camera>(null);
-  const source = useRef<ShapeSource>(null);
+  const sources = useRef<Record<string, ShapeSource | null>>({});
   const touched = useRef(false);
 
   const shown = useMemo(() => dots.filter(dot => (phonePhotos || dot.cover) && (year == null || dot.year === year)), [dots, phonePhotos, year]);
@@ -66,18 +66,22 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
 
   useEffect(() => {
     const memory = goTo && 'id' in goTo && dots.find(({ id, cover }) => cover && id === goTo.id);
-    const wanted = memory || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
+    const place = goTo && 'lat' in goTo ? goTo : null;
+    const wanted = memory || place || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
     // The first photos can also arrive while the whole globe is on the screen.
     const first = !target.first && !touched.current ? newest(dots) : null;
     const next = wanted || first;
     if (!next) return;
     if (wanted) globeView.set({ goTo: null });
-    const place = near(next, memory ? MEMORY_ZOOM : undefined);
-    setTarget({ ...place, first: true });
-    fly(place);
+    const to = near(next, memory || place ? MEMORY_ZOOM : undefined);
+    setTarget({ ...to, first: true });
+    fly(to);
   }, [dots, goTo, target.first, fly]);
 
-  const { ready, plain, noFont, events } = useMapStart(offline);
+  const { look, grouping, splitting } = useSettings();
+  const views = viewsOf(grouping, splitting);
+  const styleURL = LOOKS[look];
+  const { ready, plain, noFont, events } = useMapStart(offline, styleURL);
 
   // A check for an open bug in Mapbox. See looksBlank.
   const [checks, setChecks] = useState(0);
@@ -95,23 +99,24 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
     return () => clearTimeout(timer);
   }, [ready, checks, target, onBlank]);
 
-  const open = async ({ features, coordinates }: Parameters<NonNullable<ComponentProps<typeof ShapeSource>['onPress']>>[0]) => {
+  const open = async ({ features, coordinates }: Parameters<NonNullable<ComponentProps<typeof ShapeSource>['onPress']>>[0], view: string) => {
+    const source = sources.current[view];
     const tapped = nearest(features as Tapped[], coordinates);
     if (!tapped) return;
     const zoom = (await map.current?.getZoom()) ?? 0;
     if (isWide(tapped, zoom)) {
-      const splits = await source.current?.getClusterExpansionZoom(tapped).catch(() => null);
+      const splits = await source?.getClusterExpansionZoom(tapped).catch(() => null);
       return fly({ center: tapped.geometry.coordinates as Place['center'], zoom: Math.max(splits ?? 0, zoom + 1) + 0.2 });
     }
     const { point_count: count, id } = tapped.properties;
-    const items: number[] = count ? await idsOf(source.current, tapped, count) : [id!];
+    const items: number[] = count ? await idsOf(source, tapped, count) : [id!];
     onOpen({ ...townOf(tapped), items });
   };
 
   /** Makes the pictures for the groups on the screen. */
   const showCovers = async () => {
     if (!covers.size) return;
-    const visible = await map.current?.queryRenderedFeaturesInRect([], KEPT, ['kept']).catch(() => null);
+    const visible = await map.current?.queryRenderedFeaturesInRect([], KEPT, views.map(({ id }) => `kept-${id}`)).catch(() => null);
     await load((visible?.features ?? []).map(({ properties }) => coverName(properties!.cover)));
   };
 
@@ -122,7 +127,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
       <MapView
         ref={map}
         style={styles.map}
-        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL: MAP_STYLE })}
+        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL })}
         projection="globe"
         scaleBarEnabled={false}
         // North stays up, so the user can't lose their way.
@@ -136,14 +141,17 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
         <Atmosphere style={SKY} />
         <Images images={COUNTS} />
         {batches.map((batch, i) => <Images key={i} images={batch} />)}
-        <ShapeSource ref={source} id="photos" shape={shape} cluster clusterRadius={GROUP_RADIUS} clusterProperties={GROUP_PROPERTIES} hitbox={HITBOX} onPress={open}>
-          <CircleLayer id="phone" filter={PHONE} style={PHONE_STYLE} />
-          <CircleLayer id="kept" filter={KEPT} style={WAITING_STYLE} />
-          <SymbolLayer id="phoneCounts" filter={PHONE_GROUP} style={{ ...PHONE_COUNT_STYLE, ...writing }} />
-          <SymbolLayer id="covers" filter={KEPT} style={COVER_STYLE} />
-          <SymbolLayer id="names" filter={covers.size ? KEPT : PHONE_GROUP} style={{ ...(covers.size ? names.kept : names.phone), ...writing }} />
-          <SymbolLayer id="keptCounts" filter={KEPT} style={{ ...KEPT_COUNT_STYLE, ...writing }} />
-        </ShapeSource>
+        {/* The map can't change the distance later, so each one has its own source and layers. */}
+        {views.map(({ id, distance, zooms }) => (
+          <ShapeSource key={id} ref={source => { sources.current[id] = source; }} id={`photos-${id}`} shape={shape} cluster clusterRadius={distance} clusterProperties={GROUP_PROPERTIES} hitbox={HITBOX} onPress={event => open(event, id)}>
+            <CircleLayer id={`phone-${id}`} {...zooms} filter={PHONE} style={PHONE_STYLE} />
+            <CircleLayer id={`kept-${id}`} {...zooms} filter={KEPT} style={WAITING_STYLE} />
+            <SymbolLayer id={`phoneCounts-${id}`} {...zooms} filter={PHONE_GROUP} style={{ ...PHONE_COUNT_STYLE, ...writing }} />
+            <SymbolLayer id={`covers-${id}`} {...zooms} filter={KEPT} style={COVER_STYLE} />
+            <SymbolLayer id={`names-${id}`} {...zooms} filter={covers.size ? KEPT : PHONE_GROUP} style={{ ...(covers.size ? names.kept : names.phone), ...writing }} />
+            <SymbolLayer id={`keptCounts-${id}`} {...zooms} filter={KEPT} style={{ ...KEPT_COUNT_STYLE, ...writing }} />
+          </ShapeSource>
+        ))}
       </MapView>
       {Platform.OS === 'ios' && !ready && <Nudge />}
     </View>
@@ -166,11 +174,19 @@ export function Nudge() {
 }
 
 /** Follows how the map loads, and picks a map that works without internet. */
-function useMapStart(offline: boolean) {
+function useMapStart(offline: boolean, styleURL: string) {
   const openedAt = useRef(Date.now()).current;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fontFailed, setFontFailed] = useState(false);
+  const [look, setLook] = useState(styleURL);
+  if (look !== styleURL) {
+    // Another style loads like the first one, and it can fail in the same way.
+    setLook(styleURL);
+    setReady(false);
+    setFailed(false);
+    setFontFailed(false);
+  }
   const plain = offline && failed && !ready;
   useEffect(() => {
     // An error during the start can fix itself, so wait before telling the user.
@@ -233,13 +249,15 @@ const PHONE_COUNT_STYLE = { ...FONT, textField: rule(['get', 'point_count_abbrev
 
 /** The pictures and the count's background have three pixels for each point. */
 const PIXELS = 1 / 3;
+/** The pictures are made 61 points wide. */
+const SMALLER = PICTURE / 61;
 /** Shows until the picture is there, and is then behind it. */
-const WAITING_STYLE = { circleColor: colors.surfaceRaised, circleRadius: 27, circleStrokeColor: colors.kept, circleStrokeWidth: 2.5 };
-const COVER_STYLE = { iconImage: rule(COVER_NAME), iconSize: PIXELS, iconAllowOverlap: true, iconIgnorePlacement: true };
+const WAITING_STYLE = { circleColor: colors.surfaceRaised, circleRadius: 27 * SMALLER, circleStrokeColor: colors.kept, circleStrokeWidth: 2.5 };
+const COVER_STYLE = { iconImage: rule(COVER_NAME), iconSize: PIXELS * SMALLER, iconAllowOverlap: true, iconIgnorePlacement: true };
 
 const COUNTS = { 'count-1': require('../../assets/map/count-1.png'), 'count-2': require('../../assets/map/count-2.png'), 'count-3': require('../../assets/map/count-3.png') };
 /** From the middle of the picture to the middle of the count. */
-const TO_COUNT = [24, -26];
+const TO_COUNT = [24 * SMALLER, -26 * SMALLER];
 const KEPT_COUNT_STYLE = {
   ...FONT,
   textField: rule(['to-string', ['get', 'kept']]),
@@ -264,7 +282,7 @@ function layerNames(towns: string[]) {
       ...look,
       // A single memory has no group properties, and then both are empty.
       textField: rule(['case', oneTown('keptTownMin', 'keptTownMax'), newestTown, ['concat', newestTown, ` ${text.globe.andMore}`]]),
-      textOffset: [0, 32 / 13],
+      textOffset: [0, (32 * SMALLER) / 13],
     },
     phone: { ...look, textField: rule(['case', oneTown('townMin', 'townMax'), name(['get', 'townMin']), '']), textOffset: [0, 22 / 13] },
   };

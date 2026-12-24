@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Place } from '../data/areas';
 import { findTowns, type FoundTown } from '../data/towns';
 import { useOffline } from '../data/useOffline';
-import { FLIGHT, MAP_STYLE, Nudge } from '../globe/Globe';
+import { useSettings } from '../data/settings';
+import { FLIGHT, Nudge } from '../globe/Globe';
+import { LOOKS } from '../globe/looks';
 import { text } from '../text';
 import { colors, margin, radius } from '../theme/theme';
 import { Field, type TypeIn } from './Field';
@@ -35,13 +37,16 @@ type Props = {
   onSearching: (searching: boolean) => void;
   /** The place is chosen, so the map stays as it is. */
   still?: boolean;
+  /** The header stands over this much of the map. */
+  top?: number;
   /** Stands in the middle of the map. */
   children: ReactNode;
 };
 
 /** The user moves the map under something that stays in the middle, or looks for a town by its name. */
-export function PlacePicker({ ref, start, onPlace, onView, searching, onSearching, still, children }: Props) {
+export function PlacePicker({ ref, start, onPlace, onView, searching, onSearching, still, top = 0, children }: Props) {
   const offline = useOffline();
+  const { look } = useSettings();
   const camera = useRef<Camera>(null);
   const moved = useRef(false);
   /** When the flight to a town ends. Before that, a short stop is not the place that the user wants. */
@@ -73,13 +78,13 @@ export function PlacePicker({ ref, start, onPlace, onView, searching, onSearchin
       <View pointerEvents={still ? 'none' : 'auto'} style={styles.map} onTouchStart={() => { moved.current = true; lands.current = 0; }}>
         <MapView
           style={styles.map}
-          styleURL={MAP_STYLE}
+          styleURL={LOOKS[look]}
           projection="globe"
           scaleBarEnabled={false}
           rotateEnabled={false}
           pitchEnabled={false}
-          logoPosition={{ bottom: 12, left: 12 }}
-          attributionPosition={{ bottom: 12, right: 12 }}
+          logoPosition={{ bottom: 12, left: margin.screen }}
+          attributionPosition={{ bottom: 12, right: margin.screen }}
           onDidFinishLoadingStyle={() => setLoaded(true)}
           onCameraChanged={follow}>
           <Camera ref={camera} defaultSettings={{ centerCoordinate: [start.lng, start.lat], zoomLevel: start.zoom }} />
@@ -87,8 +92,8 @@ export function PlacePicker({ ref, start, onPlace, onView, searching, onSearchin
       </View>
       {Platform.OS === 'ios' && !loaded && <Nudge />}
       <View pointerEvents="none" style={styles.middle}>{children}</View>
-      {!still && <TownSearch open={searching} onOpen={onSearching} onFound={town => { goTo(town, TOWN); }} />}
-      {offline && !searching && !still && <View style={styles.notice}><Notice icon="noInternet" {...text.noInternet} /></View>}
+      {!still && <TownSearch top={top} open={searching} onOpen={onSearching} onFound={town => { goTo(town, TOWN); }} />}
+      {offline && !searching && !still && <View style={[styles.notice, { top: top + 68 }]}><Notice icon="noInternet" {...text.noInternet} /></View>}
     </View>
   );
 }
@@ -107,7 +112,7 @@ export function UnderMap({ children, buttons }: { children: ReactNode; buttons?:
 }
 
 /** It looks only in the app's own list. */
-function TownSearch({ open, onOpen, onFound }: { open: boolean; onOpen: (open: boolean) => void; onFound: (town: FoundTown) => void }) {
+function TownSearch({ top, open, onOpen, onFound }: { top: number; open: boolean; onOpen: (open: boolean) => void; onFound: (town: FoundTown) => void }) {
   const [typed, setTyped] = useState('');
   const field = useRef<TypeIn>(null);
   const towns = useMemo(() => findTowns(typed), [typed]);
@@ -119,7 +124,7 @@ function TownSearch({ open, onOpen, onFound }: { open: boolean; onOpen: (open: b
   }, [onOpen]);
   useBack(open, close);
   return (
-    <View pointerEvents="box-none" style={[styles.search, open && styles.searching]}>
+    <View pointerEvents="box-none" style={[styles.search, { top: top + 10 }, open && [styles.searching, { paddingTop: top + 10 }]]}>
       <Field
         ref={field}
         icon="search"
@@ -163,18 +168,19 @@ function TownSearch({ open, onOpen, onFound }: { open: boolean; onOpen: (open: b
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, marginTop: 12, marginHorizontal: 8, borderRadius: radius.sheet, overflow: 'hidden', backgroundColor: colors.surface },
+  // From side to side, and round only where the words start.
+  frame: { flex: 1, borderBottomLeftRadius: radius.sheet, borderBottomRightRadius: radius.sheet, overflow: 'hidden', backgroundColor: colors.surface },
   map: { flex: 1 },
   middle: { position: 'absolute', left: '50%', top: '50%', width: 0, height: 0, alignItems: 'center', justifyContent: 'center' },
-  search: { position: 'absolute', top: 10, left: 10, right: 10 },
+  search: { position: 'absolute', left: margin.screen, right: margin.screen },
   // Over the dark map, the field needs an edge.
   field: { borderWidth: 1, borderColor: colors.glassEdge },
-  searching: { top: 0, left: 0, right: 0, bottom: 0, padding: 10, backgroundColor: colors.surface },
+  searching: { top: 0, left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, backgroundColor: colors.surface },
   // The keyboard covers the end of the list.
   found: { paddingTop: 6, paddingBottom: 340 },
   nothing: { padding: 16 },
   town: { minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
-  notice: { position: 'absolute', top: 68, left: 10, right: 10 },
+  notice: { position: 'absolute', left: margin.screen, right: margin.screen },
   under: { flexGrow: 0, flexShrink: 0 },
   words: { flexGrow: 0, flexShrink: 1 },
   parts: { paddingHorizontal: margin.screen, paddingTop: 12, gap: 12 },

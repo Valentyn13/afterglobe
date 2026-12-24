@@ -12,7 +12,7 @@ import { describe } from '../components/PhotoGrid';
 import { PhotoImage } from '../components/PhotoImage';
 import { formatLength } from '../components/PhotoTile';
 import { RoundButton } from '../components/RoundButton';
-import { TOP } from '../components/Screen';
+import { BottomShade, TOP } from '../components/Screen';
 import { BottomSheet, SideBySide } from '../components/Sheet';
 import { Tick } from '../components/Tick';
 import { Txt } from '../components/Txt';
@@ -24,6 +24,7 @@ import { removeKept } from '../data/keeping';
 import { pictureOf, useItems, useLibrary, type Item } from '../data/library';
 import { LIMITS, roomLeft, tooLong } from '../data/limits';
 import { photoStatus } from '../data/photos';
+import { globeView } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin } from '../theme/theme';
@@ -87,6 +88,7 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
             </View>
             {item.cover && <Tick state="kept" />}
           </View>
+          <BottomShade over={66} />
           <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
             {player && item.video && <Position player={player} />}
             <Actions key={item.id} item={item} />
@@ -274,11 +276,22 @@ function Actions({ item }: { item: Item }) {
 
 /** Asks before a memory is taken off the globe. */
 export function RemoveKeptSheet({ navigation, route }: NativeStackScreenProps<RootParams, 'RemoveKept'>) {
-  const ids = useMemo(() => [route.params.id], [route.params.id]);
+  const { id, stay } = route.params;
+  const ids = useMemo(() => [id], [id]);
   const [item] = useItems(ids);
   const limited = photoStatus.use().access === 'limited';
   const lost = !!item && !item.phoneId;
   const say = text.remove;
+  const remove = async () => {
+    if (stay || !item || item.lat == null) navigation.goBack();
+    else {
+      // There is nothing more to do with this photo, so the user sees the place that it left.
+      globeView.set({ goTo: { lat: item.lat, lng: item.lng! }, landing: null, changed: null });
+      navigation.popTo('Tabs', { screen: 'Globe' });
+    }
+    await removeKept(id);
+    if (!stay && item) globeView.set({ changed: say.done(item.town) });
+  };
   return (
     <BottomSheet
       title={say.title}
@@ -287,8 +300,7 @@ export function RemoveKeptSheet({ navigation, route }: NativeStackScreenProps<Ro
       footer={
         <View style={styles.sheetButtons}>
           <Button danger kind="quiet" title={lost ? say.buttonLost : say.button} onPress={() => {
-            navigation.goBack();
-            removeKept(route.params.id).catch(error => console.warn('A memory could not be removed', error));
+            remove().catch(error => console.warn('A memory could not be removed', error));
           }} />
           <Button title={say.keep} onPress={navigation.goBack} />
         </View>

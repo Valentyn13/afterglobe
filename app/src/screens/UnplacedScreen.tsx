@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/Messages';
 import { PhotoGrid, type Section } from '../components/PhotoGrid';
-import { Header } from '../components/Screen';
+import { BottomShade, Footer, Header } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
 import { dayOf, formatDay } from '../data/dates';
@@ -24,6 +24,7 @@ const capital = (day: string) => day[0].toUpperCase() + day.slice(1);
 export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams, 'Unplaced'>) {
   const insets = useSafeAreaInsets();
   const { unplaced } = useLibrary();
+  const [footerHeight, setFooterHeight] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
   const chosen = useMemo(() => (picked ? unplaced.filter(({ id }) => picked.has(id)) : []), [unplaced, picked]);
   const selecting = !!picked;
@@ -73,11 +74,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
         onBack={selecting ? stop : navigation.goBack}
         cancel={selecting}
         end={
-          selecting ? (
-            <Button small kind="quiet" title={allPicked ? text.place.none : text.place.all} accessibilityLabel={allPicked ? text.place.noneLabel : text.place.allLabel} onPress={() => setPicked(allPicked ? NONE : new Set(unplaced.map(({ id }) => id)))} />
-          ) : (
-            <Button small kind="quiet" title={text.place.select} onPress={() => setPicked(NONE)} />
-          )
+          selecting && <Button small kind="quiet" title={allPicked ? text.place.none : text.place.all} accessibilityLabel={allPicked ? text.place.noneLabel : text.place.allLabel} onPress={() => setPicked(allPicked ? NONE : new Set(unplaced.map(({ id }) => id)))} />
         }
       />
       <PhotoGrid
@@ -86,18 +83,20 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
         off={allOn}
         onPress={selecting ? toggle : look}
         onLongPress={selecting ? look : toggle}
-        bottom={insets.bottom + 20}
+        bottom={selecting ? footerHeight : insets.bottom + 20}
         header={
           <View style={styles.facts}>
             <Txt kind="subheadStrong">{words.count(unplaced.length)}</Txt>
-            <Txt kind="footnote" color="textSecondary">{words.hint}</Txt>
+            <Txt kind="footnote" color="textSecondary">{selecting ? words.hintSelecting : words.hint}</Txt>
           </View>
         }
       />
-      {selecting && (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+      {selecting ? (
+        <Footer bottom={insets.bottom + 16} onHeight={setFooterHeight}>
           <Button title={words.button(chosen.length)} disabled={!chosen.length} onPress={() => navigation.navigate('PlaceOnMap', { items: chosen.map(({ id }) => id) })} />
-        </View>
+        </Footer>
+      ) : (
+        <BottomShade />
       )}
     </View>
   );
@@ -106,5 +105,4 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   facts: { paddingHorizontal: margin.screen, paddingTop: 14, paddingBottom: 4, gap: 2 },
-  footer: { paddingHorizontal: margin.screen, paddingTop: 12 },
 });

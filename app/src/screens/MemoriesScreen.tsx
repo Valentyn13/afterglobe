@@ -7,7 +7,7 @@ import { EmptyState } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
 import { PhotoImage } from '../components/PhotoImage';
 import { Press } from '../components/Press';
-import { TabScreen, TabTitle, TOP } from '../components/Screen';
+import { TabScreen, TabTitle, TOP, TopShade } from '../components/Screen';
 import { Segments } from '../components/Segments';
 import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
@@ -46,15 +46,18 @@ export function MemoriesScreen() {
   if (by === 'dates') return <ByDate header={header} bottom={bottom} />;
   // Someone who travels a lot has hundreds of places, so only the covers near the screen are loaded.
   return (
-    <FlatList
-      data={places}
-      keyExtractor={place => place.id}
-      renderItem={({ item }) => <PlaceCard place={item} onPress={open} />}
-      ListHeaderComponent={header}
-      initialNumToRender={5}
-      windowSize={7}
-      contentContainerStyle={{ paddingBottom: bottom }}
-    />
+    <View style={styles.screen}>
+      <FlatList
+        data={places}
+        keyExtractor={place => place.id}
+        renderItem={({ item }) => <PlaceCard place={item} onPress={open} />}
+        ListHeaderComponent={header}
+        initialNumToRender={5}
+        windowSize={7}
+        contentContainerStyle={{ paddingBottom: bottom }}
+      />
+      <TopShade />
+    </View>
   );
 }
 
@@ -79,10 +82,16 @@ function ByDate({ header, bottom }: { header: React.ReactElement; bottom: number
     return { sections: months.map(([title, items]) => ({ title, items })), ids: kept.map(item => item.id) };
   }, [dots]);
   const look = useCallback((item: Item) => navigate('Viewer', { ids, id: item.id }), [navigate, ids]);
-  return <PhotoGrid allKept header={header} sections={sections} picked={null} onPress={look} bottom={bottom} />;
+  return (
+    <View style={styles.screen}>
+      <PhotoGrid allKept header={header} sections={sections} picked={null} onPress={look} bottom={bottom} />
+      <TopShade />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   header: { paddingHorizontal: margin.screen, paddingBottom: 6 },
   by: { marginTop: 11 },
   place: { minHeight: 178, marginTop: 10, marginHorizontal: margin.screen, borderRadius: radius.card, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.surface },
