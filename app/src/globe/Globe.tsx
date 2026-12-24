@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
 import type { Dot } from '../data/library';
+import { useRoom } from '../components/useRoom';
 import { useSettings } from '../data/settings';
 import { log } from '../dev/log';
 import { text } from '../text';
@@ -22,10 +23,17 @@ const near = ({ lng, lat }: { lng: number; lat: number }, zoom = 2): Place => ({
 /** Close enough to see where a new memory is. */
 const MEMORY_ZOOM = 5;
 
-/** The controls cover the lower part of the map, so the middle is a little higher. */
-const PADDING = { paddingTop: 60, paddingBottom: 200, paddingLeft: 0, paddingRight: 0 };
+/** The controls cover the lower part of the map, so the middle is a little higher. On a phone on its side, the tab bar covers the left part. */
+function useCovered() {
+  const { sideways, insets: { left } } = useRoom();
+  return useMemo(() => (sideways ? { paddingTop: 40, paddingBottom: 70, paddingLeft: left, paddingRight: 0 } : { paddingTop: 60, paddingBottom: 200, paddingLeft: 0, paddingRight: 0 }), [sideways, left]);
+}
 /** Where on the screen the globe puts a place that it flies to. */
-export const middleOf = (width: number, height: number) => ({ x: width / 2, y: (height + PADDING.paddingTop - PADDING.paddingBottom) / 2 });
+export function useMiddle() {
+  const { width, height } = useRoom();
+  const { paddingTop, paddingBottom, paddingLeft } = useCovered();
+  return { x: (width + paddingLeft) / 2, y: (height + paddingTop - paddingBottom) / 2 };
+}
 
 export const FLIGHT = 1400;
 /** The blank globe appears up to two seconds after a normal start, so look after that. */
@@ -35,14 +43,15 @@ type Props = {
   dots: Dot[];
   phonePhotos: boolean;
   offline: boolean;
-  /** Mapbox requires its logo and the info button to be visible. This keeps them above the controls. */
+  /** Mapbox requires its logo and the info button to be visible. This keeps them above the controls and next to the tab bar. */
   bottom: number;
+  sides: { left: number; right: number };
   onOpen: (place: { id: string; name: string; items: number[] }) => void;
   /** The globe did not appear. Leaving the screen and coming back helps. */
   onBlank: () => void;
 };
 
-export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: Props) {
+export function Globe({ dots, phonePhotos, offline, bottom, sides, onOpen, onBlank }: Props) {
   const { year, goTo } = globeView.use();
   const map = useRef<MapView>(null);
   const camera = useRef<Camera>(null);
@@ -59,10 +68,20 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
     return { ...(first ? near(first) : WHOLE_GLOBE), first: !!first };
   });
   const start = useRef(target).current;
+  const covered = useCovered();
+  const padding = useRef(covered);
+  const opening = useRef(covered).current;
   const fly = useCallback(async (place: Place) => {
     const reduced = await AccessibilityInfo.isReduceMotionEnabled();
-    camera.current?.setCamera({ centerCoordinate: place.center, zoomLevel: place.zoom, padding: PADDING, animationMode: reduced ? 'moveTo' : 'flyTo', animationDuration: reduced ? 0 : FLIGHT });
+    camera.current?.setCamera({ centerCoordinate: place.center, zoomLevel: place.zoom, padding: padding.current, animationMode: reduced ? 'moveTo' : 'flyTo', animationDuration: reduced ? 0 : FLIGHT });
   }, []);
+
+  // The user turned the phone. What was in the middle goes to the new middle.
+  useEffect(() => {
+    if (padding.current === covered) return;
+    padding.current = covered;
+    camera.current?.setCamera({ padding: covered, animationMode: 'moveTo', animationDuration: 0 });
+  }, [covered]);
 
   useEffect(() => {
     const memory = goTo && 'id' in goTo && dots.find(({ id, cover }) => cover && id === goTo.id);
@@ -133,11 +152,11 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
         // North stays up, so the user can't lose their way.
         rotateEnabled={false}
         pitchEnabled={false}
-        logoPosition={{ bottom, left: 16 }}
-        attributionPosition={{ bottom, right: 16 }}
+        logoPosition={{ bottom, left: sides.left }}
+        attributionPosition={{ bottom, right: sides.right }}
         onMapIdle={showCovers}
         {...events}>
-        <Camera ref={camera} defaultSettings={{ centerCoordinate: start.center, zoomLevel: start.zoom, padding: PADDING }} />
+        <Camera ref={camera} defaultSettings={{ centerCoordinate: start.center, zoomLevel: start.zoom, padding: opening }} />
         <Atmosphere style={SKY} />
         <Images images={COUNTS} />
         {batches.map((batch, i) => <Images key={i} images={batch} />)}

@@ -48,7 +48,7 @@ export const keptGlow =
 const inter = { regular: 'Inter-Regular', semiBold: 'Inter-SemiBold', bold: 'Inter-Bold' };
 
 export const type = {
-  appName: { fontFamily: 'SchibstedGrotesk-Bold', fontSize: 26, lineHeight: 32, letterSpacing: -0.39 },
+  appName: { fontFamily: 'SchibstedGrotesk-Bold', fontSize: 21, lineHeight: 26, letterSpacing: -0.32 },
   largeTitle: { fontFamily: inter.bold, fontSize: 32, lineHeight: 39, letterSpacing: -0.7 },
   title: { fontFamily: inter.bold, fontSize: 21, lineHeight: 26, letterSpacing: -0.38 },
   headline: { fontFamily: inter.semiBold, fontSize: 16, lineHeight: 22, letterSpacing: -0.22 },

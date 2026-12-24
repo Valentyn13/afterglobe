@@ -1,7 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { EmptyState, Notice, Progress } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
@@ -10,6 +9,7 @@ import { BottomShade, Footer, Header, useHeaderSpace } from '../components/Scree
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
 import { isMadeUp, useKeep } from '../components/useKeep';
+import { useRoom } from '../components/useRoom';
 import { keepAll, removeKept, type KeepResult } from '../data/keeping';
 import { formatDates, useLibrary, type Item } from '../data/library';
 import { count, LIMITS, roomLeft, thatFit, tooLong } from '../data/limits';
@@ -18,7 +18,6 @@ import { useSettings } from '../data/settings';
 import { globeView } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
-import { margin } from '../theme/theme';
 
 const words = text.place;
 const NONE: ReadonlySet<number> = new Set();
@@ -33,7 +32,7 @@ type Hint = { title: string; body?: string; error?: boolean; action?: { title: s
  */
 export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Place'>) {
   const { id, name, items: ids, choose } = route.params;
-  const insets = useSafeAreaInsets();
+  const { insets, padding } = useRoom();
   const { dots, used, areas } = useLibrary();
   const { showPhonePhotos } = useSettings();
   const { access } = photoStatus.use();
@@ -225,7 +224,7 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
           onLongPress={picked ? look : change}
           bottom={footer ? footerHeight : insets.bottom + 20}
           header={
-            <View style={[styles.facts, { paddingTop: top + 14 }]}>
+            <View style={[styles.facts, padding, { paddingTop: top + 14 }]}>
               <View style={styles.words}>
                 <Txt kind="subheadStrong">{picked ? name : words.items(all.length, kept.length)}</Txt>
                 <Txt kind="footnote" color="textSecondary">{picked ? words.moveHint : formatDates(all.map(item => item.takenAt))}</Txt>
@@ -245,7 +244,7 @@ export function PlaceScreen({ navigation, route }: NativeStackScreenProps<RootPa
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   // With large text the button goes below the words.
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, paddingHorizontal: margin.screen, paddingBottom: 12 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, paddingBottom: 12 },
   words: { flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: 2 },
   progress: { minHeight: 50, justifyContent: 'center' },
 });

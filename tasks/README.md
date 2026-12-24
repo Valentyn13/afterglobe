@@ -81,6 +81,7 @@ Rules:
 - No login and no cloud in this phase.
 - The code goes to the GitHub repository above, which stays public.
 - The app ID is `com.afterglobe.app`, on both iPhone and Android.
+- The app also works with the **phone on its side** (24 December 2026). Task 1 said portrait only, and the designs show only upright screens, so the layout on its side was made during the build.
 
 ## Suggested for this phase, not decided by the user
 

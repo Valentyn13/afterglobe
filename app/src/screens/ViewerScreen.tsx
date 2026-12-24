@@ -1,9 +1,8 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { VideoPlayer } from 'expo-video';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Image, StyleSheet, useWindowDimensions, View, type ImageURISource } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Image, StyleSheet, View, type ImageURISource } from 'react-native';
 import PhotoIndex from '../../modules/photo-index';
 import { Button } from '../components/Button';
 import { Fade } from '../components/Fade';
@@ -17,6 +16,7 @@ import { BottomSheet, SideBySide } from '../components/Sheet';
 import { Tick } from '../components/Tick';
 import { Txt } from '../components/Txt';
 import { isMadeUp, useKeep } from '../components/useKeep';
+import { useRoom, WIDEST } from '../components/useRoom';
 import { PlayButton, Position, VideoClip } from '../components/VideoClip';
 import { Zoomable } from '../components/Zoomable';
 import { formatDayAndTime } from '../data/dates';
@@ -35,8 +35,7 @@ const SIZE = 2048;
 
 /** Photos and videos in full screen. The user swipes from one to the next. */
 export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Viewer'>) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const { width, height, insets, sideways, sides, padding } = useRoom();
   const items = useItems(route.params.ids);
   const [first] = useState(() => Math.max(0, items.findIndex(({ id }) => id === route.params.id)));
   const [index, setIndex] = useState(first);
@@ -53,6 +52,15 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
     if (empty && focused) navigation.goBack();
   }, [empty, focused, navigation]);
 
+  // The user turned the phone. Every page has another width now, so this one is somewhere else in the list.
+  const list = useRef<FlatList<Item>>(null);
+  const shownWidth = useRef(width);
+  useEffect(() => {
+    if (shownWidth.current === width) return;
+    shownWidth.current = width;
+    list.current?.scrollToOffset({ offset: at * width, animated: false });
+  }, [width, at]);
+
   const toggle = useCallback(() => setControls(shown => !shown), []);
   const renderItem = useCallback(
     ({ item: shown, index: i }: { item: Item; index: number }) => (
@@ -60,9 +68,11 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
     ),
     [at, width, height, controls, toggle],
   );
+  const position = player && item?.video && <Position player={player} />;
   return (
     <View style={styles.screen}>
       <FlatList
+        ref={list}
         data={items}
         renderItem={renderItem}
         keyExtractor={({ id }) => String(id)}
@@ -79,8 +89,8 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
       />
       {item && controls && (
         <>
-          <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.topShade, { height: insets.top + TOP + 84 }]} />
-          <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
+          <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.topShade, { height: insets.top + TOP + (sideways ? 60 : 84) }]} />
+          <View pointerEvents="box-none" style={[styles.top, sides, { top: insets.top + TOP }]}>
             <RoundButton glass icon="back" label={text.back} onPress={navigation.goBack} />
             <View style={styles.names}>
               <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1}>{item.town || words.noPlace}</Txt>
@@ -89,9 +99,9 @@ export function ViewerScreen({ navigation, route }: NativeStackScreenProps<RootP
             {item.cover && <Tick state="kept" />}
           </View>
           <BottomShade over={66} />
-          <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
-            {player && item.video && <Position player={player} />}
-            <Actions key={item.id} item={item} />
+          <View pointerEvents="box-none" style={[styles.bottom, padding, sideways && styles.bottomSideways, { paddingBottom: insets.bottom + (sideways ? 8 : 16) }]}>
+            {sideways ? <View pointerEvents="box-none" style={styles.position}>{position}</View> : position}
+            <View style={[styles.actions, sideways && styles.actionsSideways]}><Actions key={item.id} item={item} /></View>
           </View>
         </>
       )}
@@ -155,7 +165,7 @@ const Page = memo(({ item, active, width, height, controls, onPlayer, onZoom, on
       {(failed || loading) && (
         <View pointerEvents="box-none" style={styles.message}>
           {failed ? (
-            <Notice kind="error" {...words.failed} action={{ title: text.tryAgain, onPress: clip.failed ? clip.open : picture.again }} />
+            <View style={styles.failed}><Notice kind="error" {...words.failed} action={{ title: text.tryAgain, onPress: clip.failed ? clip.open : picture.again }} /></View>
           ) : (
             <Loading item={item} />
           )}
@@ -313,10 +323,16 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   fill: { width: '100%', height: '100%' },
   topShade: { top: 0 },
-  top: { position: 'absolute', left: margin.screen, right: margin.screen, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  top: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12 },
   names: { flex: 1 },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingTop: 12, gap: 12 },
-  message: { ...StyleSheet.absoluteFill, justifyContent: 'center', padding: margin.screen },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 12, gap: 12 },
+  // The buttons are in a corner, so they cover less of the photo.
+  bottomSideways: { flexDirection: 'row', alignItems: 'flex-end', gap: 20 },
+  position: { flex: 1 },
+  actions: { gap: 12 },
+  actionsSideways: { width: 340 },
+  message: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center', padding: margin.screen },
+  failed: { width: '100%', maxWidth: WIDEST },
   loading: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.glass },
   move: { flex: 1 },
   remove: { flex: 2 },

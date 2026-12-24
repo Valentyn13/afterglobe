@@ -1,18 +1,17 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/Messages';
 import { PhotoGrid, type Section } from '../components/PhotoGrid';
 import { BottomShade, Footer, Header } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { useBack } from '../components/useBack';
+import { useRoom } from '../components/useRoom';
 import { dayOf, formatDay } from '../data/dates';
 import { group, useLibrary, type Item } from '../data/library';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
-import { margin } from '../theme/theme';
 
 const words = text.unplaced;
 const NONE: ReadonlySet<number> = new Set();
@@ -22,7 +21,7 @@ const capital = (day: string) => day[0].toUpperCase() + day.slice(1);
 
 /** Photos and videos without a location, by day. The user selects some and puts them on the map. */
 export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams, 'Unplaced'>) {
-  const insets = useSafeAreaInsets();
+  const { insets, padding } = useRoom();
   const { unplaced } = useLibrary();
   const [footerHeight, setFooterHeight] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
@@ -78,6 +77,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
         }
       />
       <PhotoGrid
+        below
         sections={sections}
         picked={picked}
         off={allOn}
@@ -85,7 +85,7 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
         onLongPress={selecting ? look : toggle}
         bottom={selecting ? footerHeight : insets.bottom + 20}
         header={
-          <View style={styles.facts}>
+          <View style={[styles.facts, padding]}>
             <Txt kind="subheadStrong">{words.count(unplaced.length)}</Txt>
             <Txt kind="footnote" color="textSecondary">{selecting ? words.hintSelecting : words.hint}</Txt>
           </View>
@@ -104,5 +104,5 @@ export function UnplacedScreen({ navigation }: NativeStackScreenProps<RootParams
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  facts: { paddingHorizontal: margin.screen, paddingTop: 14, paddingBottom: 4, gap: 2 },
+  facts: { paddingTop: 14, paddingBottom: 4, gap: 2 },
 });

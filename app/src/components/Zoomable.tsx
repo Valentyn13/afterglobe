@@ -34,6 +34,10 @@ export function Zoomable(props: Props) {
   useEffect(() => {
     if (!active) zoom.reset();
   }, [active, zoom]);
+  // The user turned the phone, so the edges are somewhere else.
+  useEffect(() => {
+    if (zoom.reset()) latest.current.onZoom(false);
+  }, [width, height, zoom]);
   return (
     <View {...zoom.handlers} style={[styles.frame, { width, height }]}>
       <Animated.View style={{ width, height, transform: [{ translateX: values.x }, { translateY: values.y }, { scale: values.scale }] }}>{children}</Animated.View>
@@ -128,8 +132,11 @@ function makeZoom(values: { scale: Animated.Value; x: Animated.Value; y: Animate
         down = null;
       },
     },
+    /** Says whether the picture was larger. */
     reset: () => {
-      if (now.scale > 1) show({ scale: 1, x: 0, y: 0 });
+      const larger = now.scale > 1;
+      if (larger) show({ scale: 1, x: 0, y: 0 });
+      return larger;
     },
   };
 }

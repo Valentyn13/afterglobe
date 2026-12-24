@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 import { Notice } from '../components/Messages';
 import { PhotoImage } from '../components/PhotoImage';
+import { useRoom } from '../components/useRoom';
 import { pictureOf } from '../data/library';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
-import { FLIGHT, middleOf } from './Globe';
+import { FLIGHT, useMiddle } from './Globe';
 import { PICTURE } from './groups';
 import { globeView } from './view';
 
@@ -18,7 +19,8 @@ const SHOWN = 6000;
 /** The photos that were just kept fly to their place, while the globe turns there. */
 export function Landing() {
   const { landing } = globeView.use();
-  const { width, height } = useWindowDimensions();
+  const { height } = useRoom();
+  const to = useMiddle();
   const [flying, setFlying] = useState(false);
   const way = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -36,8 +38,7 @@ export function Landing() {
     };
   }, [landing, way]);
   if (!landing || !flying) return null;
-  const from = { x: width / 2, y: height - SIZE };
-  const to = middleOf(width, height);
+  const from = { x: to.x, y: height - SIZE };
   const photos = landing.items.slice(0, MOST);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>

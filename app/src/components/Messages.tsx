@@ -4,6 +4,7 @@ import { colors, radius } from '../theme/theme';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Txt } from './Txt';
+import { WIDEST } from './useRoom';
 
 type Action = { title: string; onPress: () => void };
 
@@ -61,7 +62,7 @@ export function ProgressNotice(props: ProgressProps) {
 const styles = StyleSheet.create({
   empty: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, gap: 8 },
   centered: { textAlign: 'center' },
-  emptyButton: { marginTop: 16, alignSelf: 'stretch' },
+  emptyButton: { marginTop: 16, width: '100%', maxWidth: WIDEST },
   notice: {
     minHeight: 60,
     paddingLeft: 17,
