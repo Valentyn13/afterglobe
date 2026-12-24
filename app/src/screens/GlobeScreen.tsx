@@ -1,5 +1,4 @@
 import { useNavigation } from '@react-navigation/native';
-import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,14 +12,16 @@ import { TOP } from '../components/Screen';
 import { FloatingSheet } from '../components/Sheet';
 import { useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
-import { useLibrary, type Library } from '../data/library';
+import { pictureOf, useLibrary, type Library } from '../data/library';
 import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
+import { useOffline } from '../data/useOffline';
 import { AddedNotice } from '../globe/AddedNotice';
 import { addOffered, closeRule, OfferSheet, RuleSheet, useFirstPhotos } from '../globe/FirstPhotos';
 import { Globe } from '../globe/Globe';
+import { Landing, LandingNotice } from '../globe/Landing';
 import { globeView } from '../globe/view';
-import type { RootParams } from '../navigation/routes';
+import { chooseFrom, type RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin, radius, TOUCH } from '../theme/theme';
 
@@ -39,8 +40,7 @@ export function GlobeScreen() {
   const library = useLibrary();
   const { placing, reading } = photoStatus.use();
   const { failed } = globeView.use();
-  const { isConnected, isInternetReachable } = useNetworkState();
-  const offline = isConnected === false || isInternetReachable === false;
+  const offline = useOffline();
   const [controls, setControls] = useState(TOUCH);
   const open = (place: RootParams['Place']) => {
     // The user does what the message says, so it is not needed any more.
@@ -54,6 +54,7 @@ export function GlobeScreen() {
       {library.version >= 0 && (
         <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={open} onBlank={leave} />
       )}
+      <Landing />
       {/* The names on the map must not mix with the title. */}
       <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
@@ -71,6 +72,7 @@ export function GlobeScreen() {
         {failed && <Notice kind="error" {...words.mapFailed} />}
         {placing && reading && <ProgressNotice title={words.placing} {...reading} />}
         <AddedNotice />
+        <LandingNotice />
       </View>
       <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }, rule && styles.atEdge]}>
         {rule ? <RuleSheet /> : <Message library={library} otherwise={<Controls library={library} />} />}
@@ -143,12 +145,12 @@ function Controls({ library: { newGroups: [newest] } }: { library: Library }) {
       </View>
       {newest && (
         <View style={styles.newCard}>
-          <PhotoImage photo={newest.photos[0]} style={styles.newPhoto} />
+          <PhotoImage photo={pictureOf(newest.items[0])} style={styles.newPhoto} />
           <View style={styles.newText}>
             <Txt kind="headline">{words.newIn(newest.place)}</Txt>
             <Txt kind="footnote" color="textSecondary">{newest.when}</Txt>
           </View>
-          <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(newest.place)} onPress={() => navigate('ChoosePhotos', { group: newest.id })} />
+          <Button small title={text.choose} accessibilityLabel={text.new.chooseIn(newest.place)} onPress={() => navigate('Place', chooseFrom(newest))} />
         </View>
       )}
     </>

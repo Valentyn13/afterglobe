@@ -18,6 +18,14 @@ export function formatDay(time: number, now = Date.now()) {
   return date.getFullYear() === new Date(now).getFullYear() ? day : `${day} ${date.getFullYear()}`;
 }
 
+/** "Today, 18:32" or "14 May 2025, 18:32". */
+export function formatDayAndTime(time: number, now = Date.now()) {
+  const day = formatDay(time, now);
+  const date = new Date(time);
+  const two = (part: number) => String(part).padStart(2, '0');
+  return `${day[0].toUpperCase()}${day.slice(1)}, ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
 /** "May 2025", "May to June 2025" or "December 2024 to January 2025". */
 export function formatMonths(from: number, to: number) {
   const [first, last] = [new Date(from), new Date(to)];

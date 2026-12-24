@@ -1,4 +1,4 @@
-import type { Dot, Library } from '../data/library';
+import { MADE_UP, type Item, type Library } from '../data/library';
 
 export const TEST_DOTS = 20_000;
 export const TEST_MEMORIES = 500;
@@ -16,7 +16,7 @@ const COVERS = [
 ];
 
 /** Made-up photos around well-known cities. They are the same each time, so speeds can be compared. */
-function make(amount: number, firstId: number, kept: boolean): Dot[] {
+function make(amount: number, firstId: number, kept: boolean): Item[] {
   let seed = firstId;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const now = Date.now();
@@ -28,20 +28,23 @@ function make(amount: number, firstId: number, kept: boolean): Dot[] {
     const near = distance < 0.3;
     const takenAt = now - i * 0.15 * 24 * 60 * 60 * 1000;
     return {
-      id: firstId + i,
+      id: MADE_UP + firstId + i,
+      phoneId: null,
+      video: false,
+      seconds: 0,
       lat: lat + Math.sin(angle) * distance,
       lng: lng + Math.cos(angle) * distance,
       townId: near ? town : `near ${town} ${Math.round(angle * 3)}`,
       town: near ? town : `Near ${town}`,
       takenAt,
       year: new Date(takenAt).getFullYear(),
-      cover: kept ? COVERS[i % COVERS.length] : undefined,
+      [kept ? 'cover' : 'photo']: COVERS[i % COVERS.length],
     };
   });
 }
 
-let photos: Dot[] | undefined;
-let memories: Dot[] | undefined;
+let photos: Item[] | undefined;
+let memories: Item[] | undefined;
 let last: { real: Library; dots: boolean; kept: boolean; result: Library } | undefined;
 
 export function withTestDots(real: Library, dots: boolean, kept: boolean): Library {

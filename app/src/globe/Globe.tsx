@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Mapbox, { Atmosphere, Camera, CircleLayer, Images, MapView, ShapeSource, SymbolLayer } from '@rnmapbox/maps';
 import { MAPBOX_KEY } from '../../mapbox-key';
-import type { Dot } from '../data/library';
+import type { Item } from '../data/library';
 import { log } from '../dev/log';
 import { text } from '../text';
 import { colors } from '../theme/theme';
@@ -13,20 +13,26 @@ import { globeView } from './view';
 Mapbox.setAccessToken(MAPBOX_KEY);
 Mapbox.setTelemetryEnabled(false);
 
+export const MAP_STYLE = 'mapbox://styles/mapbox/dark-v11';
+
 type Place = { center: [lng: number, lat: number]; zoom: number };
 const WHOLE_GLOBE: Place = { center: [15, 50], zoom: 1 };
 /** Close enough to see the countries around a photo. */
-const near = ({ lng, lat }: Dot): Place => ({ center: [lng, lat], zoom: 2 });
+const near = ({ lng, lat }: Item, zoom = 2): Place => ({ center: [lng, lat], zoom });
+/** Close enough to see where a new memory is. */
+const MEMORY_ZOOM = 5;
 
 /** The controls cover the lower part of the map, so the middle is a little higher. */
 const PADDING = { paddingTop: 60, paddingBottom: 200, paddingLeft: 0, paddingRight: 0 };
+/** Where on the screen the globe puts a place that it flies to. */
+export const middleOf = (width: number, height: number) => ({ x: width / 2, y: (height + PADDING.paddingTop - PADDING.paddingBottom) / 2 });
 
-const FLIGHT = 1400;
+export const FLIGHT = 1400;
 /** The blank globe appears up to two seconds after a normal start, so look after that. */
 const LOOK_AFTER = 3000;
 
 type Props = {
-  dots: Dot[];
+  dots: Item[];
   phonePhotos: boolean;
   offline: boolean;
   /** Mapbox requires its logo and the info button to be visible. This keeps them above the controls. */
@@ -59,14 +65,16 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
   }, []);
 
   useEffect(() => {
-    const wanted = goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until));
+    const memory = goTo && 'id' in goTo && dots.find(({ id, cover }) => cover && id === goTo.id);
+    const wanted = memory || (goTo && 'from' in goTo && newest(dots.filter(({ takenAt }) => takenAt != null && takenAt >= goTo.from && takenAt < goTo.until)));
     // The first photos can also arrive while the whole globe is on the screen.
     const first = !target.first && !touched.current ? newest(dots) : null;
-    const next = wanted ?? first;
+    const next = wanted || first;
     if (!next) return;
     if (wanted) globeView.set({ goTo: null });
-    setTarget({ ...near(next), first: true });
-    fly(near(next));
+    const place = near(next, memory ? MEMORY_ZOOM : undefined);
+    setTarget({ ...place, first: true });
+    fly(place);
   }, [dots, goTo, target.first, fly]);
 
   const { ready, plain, noFont, events } = useMapStart(offline);
@@ -114,7 +122,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
       <MapView
         ref={map}
         style={styles.map}
-        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL: 'mapbox://styles/mapbox/dark-v11' })}
+        {...(plain ? { styleJSON: PLAIN_STYLE } : { styleURL: MAP_STYLE })}
         projection="globe"
         scaleBarEnabled={false}
         // North stays up, so the user can't lose their way.
@@ -147,7 +155,7 @@ export function Globe({ dots, phonePhotos, offline, bottom, onOpen, onBlank }: P
  * something else happens on the screen, and then the globe was missing until the first touch (about 1 in 3 starts
  * on a simulator, React Native 0.88.2). A view that nobody sees changes a few times, and that empties the queue.
  */
-function Nudge() {
+export function Nudge() {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (count > 20) return;

@@ -1,4 +1,5 @@
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+const manyMore = (n: number, one: string, many: string) => (n ? `${n.toLocaleString('en')} more ${n === 1 ? one : many}` : `no more ${many}`);
 
 /**
  * Every text in the app is here, so the wording is easy to change.
@@ -10,12 +11,15 @@ export const text = {
   appName: 'Afterglobe',
   back: 'Back',
   close: 'Close',
+  cancel: 'Cancel',
+  tryAgain: 'Try again',
   continue: 'Continue',
   skip: 'Skip',
   notNow: 'Not now',
   addOlder: 'Add older photos',
   choose: 'Choose',
   photo: 'Photo',
+  video: 'Video',
   newItems: (n: number) => count(n, 'new item', 'new items'),
   keptIn: (kept: number, places: number) => (kept ? `${kept} kept in ${count(places, 'place', 'places')}` : 'Nothing kept yet'),
 
@@ -32,7 +36,7 @@ export const text = {
 
   tile: {
     kept: 'kept',
-    video: (length: string) => `video, ${length}`,
+    video: (length: string) => `${length} long`,
     previewOnly: 'only a preview is left',
     more: (n: number) => `and ${n} more`,
   },
@@ -161,7 +165,8 @@ export const text = {
     chooseIn: (place: string) => `Choose in ${place}`,
     empty: { title: 'Nothing new yet', body: 'Take a photo or video with your normal camera, then come back here.' },
     noLocation: (n: number) => `${count(n, 'photo has', 'photos have')} no location`,
-    placeThem: 'Place them on the map',
+    placeThem: 'Place them on the map to keep them',
+    showMore: 'Show more',
   },
 
   memories: {
@@ -184,9 +189,67 @@ export const text = {
 
   settings: { title: 'Settings', globe: 'Globe', showPhonePhotos: 'Show phone photos', access: 'Photo access', about: 'About', privacy: 'Privacy', aboutApp: 'About Afterglobe' },
 
-  unplaced: { title: 'Unplaced', empty: { title: 'Every photo has a place', body: 'Photos and videos without a location will be here, so you can put them on the map.' }, button: 'Place on the map' },
-  choosePhotos: { title: 'Choose photos' },
-  placeOnMap: { title: 'Place on the map' },
+  unplaced: { title: 'Unplaced', empty: { title: 'Every photo has a place', body: 'Photos and videos without a location will be here, so you can put them on the map.' } },
+
+  place: {
+    items: (n: number, kept: number) => `${count(n, 'photo or video', 'photos and videos')}${kept ? `, ${kept.toLocaleString('en')} kept` : ''}`,
+    kept: 'Kept memories',
+    phone: 'On your phone',
+    select: 'Select',
+    choosing: 'Choose photos',
+    selected: (n: number) => `${n.toLocaleString('en')} selected`,
+    all: 'All',
+    allLabel: 'Select all',
+    none: 'None',
+    noneLabel: 'Select none',
+    hint: 'Tap the ones you love. Hold one to see it large.',
+    empty: { title: 'Nothing left here', body: 'These photos are not in Afterglobe any more.' },
+  },
+
+  keep: {
+    button: (n: number) => (n ? `Keep ${n.toLocaleString('en')}` : 'Keep'),
+    keeping: 'Keeping your memories',
+    done: (n: number, place?: string) => `${n.toLocaleString('en')} kept${place ? ` in ${place}` : ''}`,
+    /** The user selected more than still fit. */
+    over: (left: { photos: number; videos: number }, over: { photos: number; videos: number }) => ({
+      title: `You can keep ${[over.photos && manyMore(left.photos, 'photo', 'photos'), over.videos && manyMore(left.videos, 'video', 'videos')].filter(Boolean).join(' and ')}`,
+      body: 'Unselect some, or remove memories you kept before.',
+    }),
+    onlyFirst: 'Select what fits',
+    full: (video: boolean, limit: number) => ({ title: `You have kept ${limit} ${video ? 'videos' : 'photos'}`, body: `That is the most for now. Remove a ${video ? 'video' : 'photo'} from your globe to keep this one.` }),
+    long: (length: string) => ({ title: `This video is ${length} long`, body: 'You can keep videos of up to 1 minute. This one stays on your globe as a phone video.' }),
+    noPlace: { title: 'This has no place yet', body: 'Put it on the map first, in Unplaced. Then you can keep it.' },
+    failed: (n: number) => ({ title: n === 1 ? 'This could not be kept' : `${n.toLocaleString('en')} could not be kept`, body: 'No copy could be saved. Check that your phone has free space, and internet for photos in the cloud.' }),
+    madeUp: { title: 'These are test photos', body: 'You can look at them, but not keep or change them.' },
+  },
+
+  viewer: {
+    noDate: 'No date',
+    move: 'Move',
+    remove: 'Remove from globe',
+    play: 'Play',
+    pause: 'Pause',
+    position: 'Position in the video',
+    of: (at: string, length: string) => `${at} of ${length}`,
+    loading: 'Loading',
+    fromCloud: (percent: number) => `Loading from iCloud, ${percent}%`,
+    failed: { title: 'This cannot be opened', body: 'The file may be damaged, or it may be in the cloud and need the internet.' },
+    /** `limited`: the user chose which photos the app can see, so it can still be on the phone. */
+    onlyCopy: (video: boolean, limited: boolean) => ({
+      title: limited ? 'Afterglobe cannot see the original' : 'The original is not on this phone',
+      body: video ? 'Only this picture of the video is left.' : 'This smaller copy is the only one in Afterglobe.',
+    }),
+  },
+  remove: {
+    title: 'Remove from globe?',
+    stays: 'It stays on your phone. On the globe it becomes a phone photo again.',
+    lost: 'The original is not on this phone. This is the only copy, and you cannot get it back.',
+    lostLimited: 'Afterglobe cannot see the original. If you deleted it from your phone, this is the only copy, and you cannot get it back.',
+    button: 'Remove',
+    buttonLost: 'Remove the only copy',
+    keep: 'Keep it',
+  },
+  placeOnMap: { title: 'Move to', hint: 'Move the map until the pin is on the right place.', button: 'Move here', note: 'This changes only Afterglobe. The photo stays the same.', failed: 'This could not be saved' },
   hiddenAreas: { title: 'Hidden areas', empty: { title: 'No hidden areas', body: 'Hide a place, such as your home, and its photos will not show in Afterglobe.' } },
   help: { title: 'Help and support' },
   privacy: {

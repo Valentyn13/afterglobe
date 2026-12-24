@@ -19,16 +19,16 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
   );
 }
 
-type NoticeProps = { kind?: 'info' | 'error'; icon?: IconName; title: string; body: string; action?: Action };
+type NoticeProps = { kind?: 'info' | 'error' | 'kept'; icon?: IconName; title: string; body?: string; action?: Action };
 
 /** A short message at the top, for example "No internet". Errors can have a way to try again. */
 export function Notice({ kind = 'info', icon = 'alert', title, body, action }: NoticeProps) {
   return (
     <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.notice}>
-      <Icon name={icon} size={22} color={kind === 'error' ? 'danger' : 'textPrimary'} />
+      <Icon name={icon} size={22} color={kind === 'error' ? 'danger' : kind === 'kept' ? 'kept' : 'textPrimary'} />
       <View style={styles.noticeText}>
         <Txt kind="subheadStrong">{title}</Txt>
-        <Txt kind="footnote" color="textSecondary">{body}</Txt>
+        {body && <Txt kind="footnote" color="textSecondary">{body}</Txt>}
       </View>
       {action && <Button small kind="quiet" title={action.title} onPress={action.onPress} />}
     </View>

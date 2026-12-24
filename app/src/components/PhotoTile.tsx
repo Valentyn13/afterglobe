@@ -14,7 +14,8 @@ export type TileProps = {
   large?: boolean;
   /** What the picture is, for screen readers. For example "Photo, 14 May 2025". */
   label: string;
-  state?: 'normal' | 'selected' | 'kept';
+  /** Empty means that it can be selected, and off that it can't. */
+  state?: 'normal' | 'empty' | 'off' | 'selected' | 'kept';
   /** The length of a video. */
   seconds?: number;
   /** The original is gone from the phone. */
@@ -22,6 +23,7 @@ export type TileProps = {
   /** How many more are behind this one, for example "+11". */
   more?: number;
   onPress?: () => void;
+  onLongPress?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -30,7 +32,7 @@ export const formatLength = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function PhotoTile({ photo, large, label, state = 'normal', seconds, previewOnly, more, onPress, style }: TileProps) {
+export function PhotoTile({ photo, large, label, state = 'normal', seconds, previewOnly, more, onPress, onLongPress, style }: TileProps) {
   const says = [
     label,
     state === 'kept' && text.tile.kept,
@@ -45,10 +47,10 @@ export function PhotoTile({ photo, large, label, state = 'normal', seconds, prev
       accessibilityRole={onPress ? 'button' : 'image'}
       accessibilityLabel={says.filter(Boolean).join(', ')}
       accessibilityState={{ selected: state === 'selected' }}
-      onPress={onPress}
-      style={[styles.tile, style]}>
+      {...(onPress && { onPress, onLongPress })}
+      style={[styles.tile, state === 'off' && styles.off, style]}>
       <PhotoImage photo={photo} large={large} style={styles.fill} />
-      {state !== 'normal' && <View style={[styles.edge, state === 'kept' ? styles.kept : styles.selected]} />}
+      {(state === 'selected' || state === 'kept') && <View style={[styles.edge, state === 'kept' ? styles.kept : styles.selected]} />}
       {seconds != null && (
         <View style={[styles.chip, styles.length]}>
           <Txt kind="small" maxFontSizeMultiplier={1.6}>{formatLength(seconds)}</Txt>
@@ -59,7 +61,7 @@ export function PhotoTile({ photo, large, label, state = 'normal', seconds, prev
           <Icon name="imageOff" size={14} />
         </View>
       )}
-      {state !== 'normal' && <Tick state={state} style={styles.tick} />}
+      {state !== 'normal' && state !== 'off' && <Tick state={state} style={styles.tick} />}
       {!!more && (
         <View style={styles.more}>
           <Txt kind="title" maxFontSizeMultiplier={1.6}>{`+${more}`}</Txt>
@@ -70,6 +72,7 @@ export function PhotoTile({ photo, large, label, state = 'normal', seconds, prev
 }
 
 const styles = StyleSheet.create({
+  off: { opacity: 0.45 },
   tile: { aspectRatio: 1, borderRadius: radius.photo, overflow: 'hidden', backgroundColor: colors.surface },
   fill: { position: 'absolute', width: '100%', height: '100%' },
   edge: { ...StyleSheet.absoluteFill, borderWidth: 3, borderRadius: radius.photo },
