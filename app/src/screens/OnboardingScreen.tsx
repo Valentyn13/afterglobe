@@ -61,19 +61,20 @@ const list = <Id extends string>(answers: Record<Id, string>) => Object.entries(
 
 export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<RootParams, 'Onboarding'>) {
   const { step } = route.params;
-  const { answers } = useSettings();
+  const { answers, account } = useSettings();
   const miss = answers.miss ?? 'beach';
   const { sideways, height } = useRoom();
+  const finish = () => (account ? navigation.navigate('PhotoAccess') : navigation.navigate('Email', { isNew: true }));
   const next = () => {
     // A second quick tap must not open the next step twice.
     if (!navigation.isFocused()) return;
     if (step < STEPS) navigation.dispatch(StackActions.push('Onboarding', { step: step + 1 }));
-    else navigation.navigate('PhotoAccess');
+    else finish();
   };
   const skip = () => {
     // The app offers older photos only to users who asked for them.
     save({ older: undefined });
-    navigation.navigate('PhotoAccess');
+    finish();
   };
   const header = <OnboardingHeader step={step} of={STEPS} onSkip={skip} />;
   const page = { header, onPress: next, button: text.continue };
@@ -166,6 +167,7 @@ export function OnboardingScreen({ navigation, route }: NativeStackScreenProps<R
       return (
         <QuestionPage
           {...question(answers.older)}
+          button={{ ...question(answers.older).button, title: account ? text.continue : words.older.button }}
           title={words.older.title}
           body={words.older.body}
           picture={

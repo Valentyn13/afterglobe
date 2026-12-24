@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { BesideTabBar, TabBar } from '../components/TabBar';
 import { getSettings, saveSettings, useSettings } from '../data/settings';
 import { GlobeLogScreen } from '../dev/GlobeLogScreen';
+import { CodeScreen, DeleteAccountSheet, EmailScreen, LogOutSheet } from '../screens/AccountScreens';
 import { FilterSheet } from '../screens/FilterSheet';
 import { GlobeRestScreen, GlobeScreen } from '../screens/GlobeScreen';
 import { HiddenAreaScreen, HiddenAreasScreen, RemoveAreaSheet } from '../screens/HiddenAreaScreens';
@@ -65,20 +66,22 @@ function TabScreens() {
   );
 }
 
-// Closing the app in the middle of the first launch must not send the user back to the start.
+const isReady = () => getSettings().firstLaunchDone && !!getSettings().account;
+
+// Closing the app in the middle of the first launch must not send the user back to the start. The phone can also close it while the user looks for the code in their email.
 function continueFirstLaunch(): InitialState | undefined {
-  const { firstLaunchDone, firstLaunch } = getSettings();
-  return firstLaunchDone || !firstLaunch.length ? undefined : { routes: firstLaunch };
+  const { firstLaunch } = getSettings();
+  return isReady() || !firstLaunch.length ? undefined : { routes: firstLaunch };
 }
 function rememberFirstLaunch(state?: NavigationState) {
-  if (state && !getSettings().firstLaunchDone) saveSettings({ firstLaunch: state.routes.map(({ name, params }) => ({ name, params })) });
+  if (state && !isReady()) saveSettings({ firstLaunch: state.routes.map(({ name, params }) => ({ name, params })) });
 }
 
 /** On a new iPhone, a drag to the right goes back from anywhere. Here it moves the map, the photo or the video, so only a drag from the edge goes back. */
 const draggable = { fullScreenGestureEnabled: false };
 
 export function Navigation() {
-  const { firstLaunchDone } = useSettings();
+  const { firstLaunchDone, account } = useSettings();
   const [start] = useState(continueFirstLaunch);
   return (
     <NavigationContainer theme={theme} initialState={start} onStateChange={rememberFirstLaunch}>
@@ -87,7 +90,15 @@ export function Navigation() {
           <Root.Group>
             <Root.Screen name="Welcome" component={WelcomeScreen} />
             <Root.Screen name="Onboarding" component={OnboardingScreen} />
+            <Root.Screen name="Email" component={EmailScreen} />
+            <Root.Screen name="Code" component={CodeScreen} />
             <Root.Screen name="PhotoAccess" component={PhotoAccessScreen} />
+          </Root.Group>
+        ) : !account ? (
+          // The app was used before there were accounts, or the login has ended.
+          <Root.Group>
+            <Root.Screen name="Email" component={EmailScreen} initialParams={{ isNew: false }} />
+            <Root.Screen name="Code" component={CodeScreen} />
           </Root.Group>
         ) : (
           <Root.Group>
@@ -99,6 +110,8 @@ export function Navigation() {
             <Root.Screen name="HiddenArea" component={HiddenAreaScreen} options={draggable} />
             <Root.Screen name="RemoveArea" component={RemoveAreaSheet} options={sheet} />
             <Root.Screen name="RemoveKept" component={RemoveKeptSheet} options={sheet} />
+            <Root.Screen name="LogOut" component={LogOutSheet} options={sheet} />
+            <Root.Screen name="DeleteAccount" component={DeleteAccountSheet} options={sheet} />
             <Root.Screen name="OlderPhotos" component={OlderPhotosSheet} options={sheet} />
             <Root.Screen name="Filter" component={FilterSheet} options={sheet} />
             <Root.Screen name="Trip" component={TripScreen} />

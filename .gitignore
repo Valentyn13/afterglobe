@@ -1,6 +1,9 @@
 # Mapbox key. Never commit it: this repository is public.
 mapbox-key.ts
 
+# The address and publishable key of the Supabase project
+supabase-key.ts
+
 # Packages and build files
 node_modules/
 Pods/
@@ -22,3 +25,7 @@ xcuserdata/
 # Personal and system files
 .DS_Store
 .claude/settings.local.json
+
+# Files that the Supabase tool makes
+supabase/.temp/
+supabase/.branches/

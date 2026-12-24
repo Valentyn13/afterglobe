@@ -9,6 +9,12 @@ export type ProfileParams = { Profile: undefined; Settings: undefined; HiddenAre
 export type RootParams = {
   Welcome: undefined;
   Onboarding: { step: number };
+  /** Asks for the email address, to create an account or to log in. */
+  Email: { isNew: boolean };
+  /** Asks for the code that was sent to it, at `sentAt`. */
+  Code: { email: string; isNew: boolean; sentAt: number };
+  LogOut: undefined;
+  DeleteAccount: undefined;
   PhotoAccess: undefined;
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   OlderPhotos: undefined;

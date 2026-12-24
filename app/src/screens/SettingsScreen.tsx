@@ -18,12 +18,16 @@ const warn = (error: unknown) => console.warn(error);
 
 export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfileParams, 'Settings'>) {
   const root = useNavigation();
-  const { showPhonePhotos, testOptions } = useSettings();
+  const { account, showPhonePhotos, testOptions } = useSettings();
   const { areas } = useLibrary();
   // It is checked again each time the user comes back to the app. See usePhotoChecks.
   const { access } = photoStatus.use();
   return (
     <PushedScreen overTabBar title={words.title} onBack={navigation.goBack}>
+      <Group>
+        <Row title={words.account} value={account?.email} />
+        <Row danger title={text.account.logOut.button} onPress={() => root.navigate('LogOut')} />
+      </Group>
       <Group heading={words.globe} note={access === 'none' ? words.accessOff : undefined}>
         <SwitchRow title={words.showPhonePhotos} on={showPhonePhotos} onChange={on => saveSettings({ showPhonePhotos: on })} />
         <Row title={text.hiddenAreas.title} value={hiddenCount(areas.length)} onPress={() => navigation.navigate('HiddenAreas')} />
@@ -37,6 +41,9 @@ export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfilePar
         <Row title={words.privacy} onPress={() => navigation.navigate('Privacy')} />
         <Row title={words.credits} onPress={() => navigation.navigate('Credits')} />
         <Version />
+      </Group>
+      <Group>
+        <Row danger title={text.account.delete.button} onPress={() => root.navigate('DeleteAccount')} />
       </Group>
     </PushedScreen>
   );

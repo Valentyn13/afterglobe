@@ -17,8 +17,10 @@ export type Answers = {
 };
 
 export type Settings = {
+  /** Who is logged in. The keys to the account are in the phone's safe storage. See account.ts. */
+  account: { id: string; email: string } | null;
   firstLaunchDone: boolean;
-  /** The screens the user went through in an unfinished first launch, to continue there. */
+  /** The screens the user went through in an unfinished first launch or login, to continue there. */
   firstLaunch: { name: string; params?: object }[];
   /** After the first launch, the globe explains the rule and then offers the period from the last onboarding step. */
   firstPhotos: 'rule' | 'offer' | 'done';
@@ -42,7 +44,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

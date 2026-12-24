@@ -4,7 +4,7 @@ const manyMore = (n: number, one: string, many: string) => (n ? `${n.toLocaleStr
 /**
  * Every text in the app is here, so the wording is easy to change.
  *
- * There is no account and no upload yet, so some texts differ from the designs. They are marked
+ * There is no upload yet, and people log in with a code instead of a password, so some texts differ from the designs. They are marked
  * "Design:" with the original, to bring back later. The full list is in tasks/reference.md.
  */
 export const text = {
@@ -41,8 +41,31 @@ export const text = {
     more: (n: number) => `and ${n} more`,
   },
 
-  // Design: also "Log in".
-  welcome: { title: 'See your photos where you took them', body: 'Keep the ones you love and light up your globe.', start: 'Get started' },
+  welcome: { title: 'See your photos where you took them', body: 'Keep the ones you love and light up your globe.', start: 'Get started', logIn: 'Log in', offline: { title: 'No internet', body: 'Connect to create an account or log in.' } },
+
+  account: {
+    // Design: "It saves the memories you keep, so you can open them on any device." Bring it back when uploads work.
+    create: { title: 'Create an account', body: 'We’ll send a 6-digit code to your email. You don’t need a password.', note: 'Your photos stay on your phone.', other: 'Already have an account?', otherButton: 'Log in' },
+    // Design: "Open your kept memories on this phone."
+    logIn: { title: 'Log in', body: 'We’ll send a 6-digit code to your email.', other: 'New here?', otherButton: 'Create an account' },
+    email: 'Email',
+    example: 'name@example.com',
+    send: 'Send code',
+    sending: 'Sending…',
+    code: { title: 'Check your email', body: (email: string) => `We sent a 6-digit code to\n${email}`, label: '6-digit code', wait: (left: string) => `Send a new code in ${left}`, again: 'Send a new code', sent: 'We sent a new code. The old one no longer works.', confirm: 'Confirm', checking: 'Checking…' },
+    // When uploads work: the memories leave the phone and come back at the next login, with a warning when something is not uploaded.
+    logOut: { title: 'Log out?', body: 'Your memories stay on this phone. To see them again, log in with a code sent to your email.', button: 'Log out', keep: 'Stay logged in' },
+    // When uploads work: everything that was uploaded is deleted too.
+    delete: { title: 'Delete your account?', body: 'Your account is deleted for good. Your memories stay on this phone. To see them again, you need a new account.', button: 'Delete account', busy: 'Deleting…', keep: 'Keep my account' },
+    problems: {
+      email: 'Check the email address.',
+      noAccount: 'There is no account with this email. Check it, or create an account.',
+      code: 'This code is wrong or too old. Check it, or send a new one.',
+      offline: 'There is no connection. Check your internet and try again.',
+      wait: 'Too many tries. Wait a few minutes, then try again.',
+      other: 'Something went wrong. Try again in a moment.',
+    },
+  },
 
   onboarding: {
     progress: (step: number, of: number) => `Step ${step} of ${of}`,
@@ -77,11 +100,11 @@ export const text = {
       body: 'Photos you keep light up the place where you took them.',
       with: { family: 'with my family', partner: 'with my partner', friends: 'with my friends', me: 'just me' },
     },
-    // Design: the button says "Create account".
     older: {
       title: 'Which older photos should we add first?',
       body: 'Your globe starts with the last 2 weeks.\nYou can add more at any time.',
       answers: { summer: 'This summer', year: 'Last year', none: 'Not now' },
+      button: 'Create account',
     },
   },
 
@@ -279,6 +302,7 @@ export const text = {
 
   settings: {
     title: 'Settings',
+    account: 'Account',
     globe: 'Globe',
     showPhonePhotos: 'Show phone photos',
     access: 'Photo access',
@@ -507,7 +531,15 @@ export const text = {
     parts: [
       {
         title: 'Your photos stay on your phone',
-        body: ['Afterglobe does not upload your photos, your videos or the places where you took them. There is no account.', 'What you keep, the places you choose, your trips and your hidden areas are saved only inside the app.'],
+        body: ['Afterglobe does not upload your photos, your videos or the places where you took them.', 'What you keep, the places you choose, your trips and your hidden areas are saved only inside the app.'],
+      },
+      {
+        title: 'Your account',
+        body: [
+          'Your account has your email address and the times when you logged in. They are saved at Supabase, in Ireland. Nothing that you keep is in your account yet.',
+          'When you log in, your email address goes to Resend, which sends you the code. Supabase also sees your internet address.',
+          'You can delete your account in Settings. Supabase and Resend can keep their own records of what they did for some time after that.',
+        ],
       },
       {
         title: 'Backups',

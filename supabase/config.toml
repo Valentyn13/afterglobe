@@ -1,0 +1,16 @@
+project_id = "afterglobe"
+
+[auth.email]
+otp_length = 6
+
+[auth.email.template.confirmation]
+subject = "Your Afterglobe code"
+content_path = "./supabase/templates/login-code.html"
+
+[auth.email.template.magic_link]
+subject = "Your Afterglobe code"
+content_path = "./supabase/templates/login-code.html"
+
+# Only a logged-in person can call it.
+[functions.delete-account]
+verify_jwt = true

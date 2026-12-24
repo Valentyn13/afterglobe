@@ -20,7 +20,16 @@ export const MAPBOX_KEY = 'pk.your-key';
 
 Git ignores this file. Never commit it, and never use a secret key (`sk.`), because the key ends up inside the built app.
 
-3. For iPhone only:
+3. Create the file `supabase-key.ts` next to it, with the address and the **publishable** key of the Supabase project. Both are in the project's settings, under **API Keys**. The key starts with `sb_publishable_`.
+
+```ts
+export const SUPABASE_URL = 'https://your-project.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_your-key';
+```
+
+Git ignores this file too. Never use the secret key (`sb_secret_`): with it, anyone who has the app could read every account.
+
+4. For iPhone only:
 
 ```bash
 cd ios && LANG=en_US.UTF-8 pod install
@@ -78,13 +87,13 @@ The app must not ask for the phone's own location. The map package adds that per
 | `src/components` | Parts that screens share: buttons, sheets, tab bar, photo tiles |
 | `src/navigation` | Which screens exist and how they open |
 | `src/globe` | The Mapbox globe: groups, pictures, movement, adding older photos, and the messages after the first launch |
-| `src/data` | Saved settings, the database, finding photos on the phone, town names, and what the screens show |
+| `src/data` | Saved settings, the login, the database, finding photos on the phone, town names, and what the screens show |
 | `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
 | `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in Settings 7 times: 20,000 test photos, 500 test memories, the first launch again, and a log of how the globe started |
 | `assets` | Fonts, example photos, and the amber background of the counts on the globe |
 | `scripts` | Makes the list of towns from GeoNames |
-| `testing` | A pretend phone, map and database for the tests |
+| `testing` | A pretend phone, map and database for the tests. The pretend server for the login is in `__tests__/App.test.tsx` |
 | `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
 
 The app icon is temporary.

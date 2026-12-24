@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 import { Icon, type IconName } from './Icon';
 import { RoundButton } from './RoundButton';
 import { Txt } from './Txt';
+import { useKeyboard } from './useKeyboard';
 import { useRoom } from './useRoom';
 
 type FloatingProps = { icon?: IconName; title: string; body: string; children?: ReactNode; /** Only for a message that the user does not need again. */ onClose?: () => void; /** Fills the end of the screen, in place of the tab bar. The user can pull it down. */ atEdge?: boolean };
@@ -50,19 +51,6 @@ export function SideBySide({ children }: { children: ReactNode }) {
 const SHEET = 560;
 
 type BottomProps = { title: string; body?: string; onClose: () => void; children?: ReactNode; /** Stays visible when the rest scrolls. */ footer?: ReactNode };
-
-/** How much of the screen the keyboard covers. The app goes behind it on both systems. */
-function useKeyboard() {
-  const { height } = useRoom();
-  const [top, setTop] = useState<number | null>(null);
-  useEffect(() => {
-    // An iPhone says it before the keyboard moves, and Android only after that.
-    const [show, hide] = Platform.OS === 'ios' ? (['keyboardWillShow', 'keyboardWillHide'] as const) : (['keyboardDidShow', 'keyboardDidHide'] as const);
-    const listeners = [Keyboard.addListener(show, ({ endCoordinates }) => setTop(endCoordinates.screenY)), Keyboard.addListener(hide, () => setTop(null))];
-    return () => listeners.forEach(listener => listener.remove());
-  }, []);
-  return top == null ? 0 : Math.max(0, height - top);
-}
 
 /** Fills its own see-through screen: a dimmed background, and a sheet that slides up from the bottom. */
 export function BottomSheet({ title, body, onClose, children, footer }: BottomProps) {
