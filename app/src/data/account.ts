@@ -1,9 +1,6 @@
-// Brings the network addresses that Supabase needs and React Native does not have.
-import 'expo';
-import { createClient, FunctionRegion, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
-import * as SafeStorage from 'expo-secure-store';
-import { SUPABASE_KEY, SUPABASE_URL } from '../../supabase-key';
+import { FunctionRegion, type AuthError } from '@supabase/supabase-js';
 import type { text } from '../text';
+import { supabase } from './server';
 import { getSettings, saveSettings, type Settings } from './settings';
 
 export type Problem = keyof typeof text.account.problems;
@@ -11,18 +8,6 @@ export type Problem = keyof typeof text.account.problems;
 export const CODE_LENGTH = 6;
 /** Supabase sends one email a minute to the same address. */
 export const WAIT = 60_000;
-
-// Uploads will also run while the phone is locked. The keys never leave this phone, also not in a backup.
-const options: SafeStorage.SecureStoreOptions = { keychainAccessible: SafeStorage.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
-const storage = {
-  getItem: (key: string) => SafeStorage.getItemAsync(key, options),
-  setItem: (key: string, value: string) => SafeStorage.setItemAsync(key, value, options),
-  removeItem: (key: string) => SafeStorage.deleteItemAsync(key, options),
-};
-
-let client: SupabaseClient | undefined;
-/** Without autoRefreshToken it renews the login only when something needs it, not every few minutes. */
-const supabase = () => (client ??= createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } }));
 
 const PROBLEMS: Record<string, Problem> = {
   otp_disabled: 'noAccount',

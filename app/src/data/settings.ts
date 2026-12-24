@@ -25,6 +25,10 @@ export type Settings = {
   /** After the first launch, the globe explains the rule and then offers the period from the last onboarding step. */
   firstPhotos: 'rule' | 'offer' | 'done';
   showPhonePhotos: boolean;
+  /** Kept memories go to the account without asking. When it is off, they wait until the user uploads them. */
+  autoUpload: boolean;
+  /** Also without Wi-Fi. */
+  uploadOnMobile: boolean;
   /** Which map style the globe has. */
   look: Look;
   /** How soon photos become one group when the user zooms out. */
@@ -44,7 +48,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, autoUpload: true, uploadOnMobile: false, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

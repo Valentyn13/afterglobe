@@ -1,5 +1,8 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+/** A random id, like the ones in the account. */
+const NEW_ID = "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-8' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))";
+
 /**
  * Each entry moves the database one version forward. Never change an entry that users already have:
  * add a new one at the end.
@@ -90,6 +93,28 @@ export const VERSIONS = [
   );
   -- The trip that the user chose, or 0 for none. Empty when the date decides.
   ALTER TABLE items ADD COLUMN my_trip INTEGER;
+  `,
+  `
+  -- What the account has of each kept memory.
+  ALTER TABLE kept ADD COLUMN memory_id TEXT; -- In the account. The same on every phone.
+  ALTER TABLE kept ADD COLUMN uploaded_at REAL; -- Empty until the server has all its files.
+  ALTER TABLE kept ADD COLUMN tries INTEGER NOT NULL DEFAULT 0; -- How often uploading failed.
+  ALTER TABLE kept ADD COLUMN problem TEXT; -- Why the app does not try again by itself. See uploads.ts.
+  ALTER TABLE kept ADD COLUMN changes INTEGER NOT NULL DEFAULT 0; -- What the user changed later, and the account does not know yet.
+  UPDATE kept SET memory_id = ${NEW_ID};
+  CREATE TRIGGER kept_id AFTER INSERT ON kept WHEN new.memory_id IS NULL BEGIN
+    UPDATE kept SET memory_id = ${NEW_ID} WHERE item_id = new.item_id;
+  END;
+  CREATE TRIGGER kept_changed AFTER UPDATE OF my_lat, my_lng, my_town_id, my_town, my_trip ON items
+    WHEN old.my_lat IS NOT new.my_lat OR old.my_lng IS NOT new.my_lng OR old.my_trip IS NOT new.my_trip BEGIN
+    UPDATE kept SET changes = changes + 1 WHERE item_id = new.id;
+  END;
+
+  -- Memories that the user removed, until the account knows. Two photos with the same file are one memory in the account.
+  CREATE TABLE removed (id TEXT PRIMARY KEY);
+  CREATE TRIGGER kept_removed AFTER DELETE ON kept WHEN NOT EXISTS (SELECT 1 FROM kept WHERE memory_id = old.memory_id) BEGIN
+    INSERT OR IGNORE INTO removed VALUES (old.memory_id);
+  END;
   `,
 ];
 

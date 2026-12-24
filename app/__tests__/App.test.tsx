@@ -26,8 +26,10 @@ jest.mock('@supabase/supabase-js', () => {
     signOut: jest.fn(async (): Promise<object> => ({ error: null })),
     getSession: jest.fn(async (): Promise<object> => ({ data: { session: { user } }, error: null })),
   };
-  const functions = { invoke: jest.fn(async (): Promise<object> => ({ data: { deleted: true }, error: null })) };
-  return { auth, functions, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions }) };
+  // Uploads have their own tests. Here, every memory is in the account at once.
+  const functions = { invoke: jest.fn(async (name: string, { body }: { body?: { id: string } } = {}): Promise<object> => ({ data: name === 'delete-account' ? { deleted: true } : { id: body?.id, uploaded: true }, error: null })) };
+  const done = () => ({ eq: async () => ({ error: null, status: 204 }) });
+  return { auth, functions, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions, from: () => ({ update: done, delete: done }) }) };
 });
 jest.mock('@rnmapbox/maps', () => ({
   __esModule: true,
@@ -36,7 +38,7 @@ jest.mock('@rnmapbox/maps', () => ({
 }));
 jest.mock('expo-network', () => {
   const network = { isConnected: true, isInternetReachable: true };
-  return { network, useNetworkState: () => ({ ...network }) };
+  return { network, useNetworkState: () => ({ ...network }), NetworkStateType: { CELLULAR: 'CELLULAR' } };
 });
 jest.mock('react-native-safe-area-context', () => require('../testing/screen').safeArea);
 jest.mock('expo-sqlite/kv-store', () => {
@@ -1796,7 +1798,8 @@ describe('the account', () => {
     const before = dots();
     tap('Profile', 'Settings', 'Delete account');
     tap('Keep my account');
-    expect(invoke).not.toHaveBeenCalled();
+    // Uploads call the server too.
+    expect(invoke).not.toHaveBeenCalledWith('delete-account', expect.anything());
     tap('Delete account');
     invoke.mockResolvedValueOnce({ data: null, error: { name: 'FunctionsFetchError' } });
     await press('Delete account');
@@ -1811,7 +1814,7 @@ describe('the account', () => {
     expect(page()).toContain('Delete your account?');
     answer({ data: { deleted: true }, error: null });
     await wait();
-    expect(invoke).toHaveBeenLastCalledWith('delete-account', expect.objectContaining({ region: 'eu-west-1' }));
+    expect(invoke).toHaveBeenCalledWith('delete-account', expect.objectContaining({ region: 'eu-west-1' }));
     expect(titles()).toEqual(['See your photos where you took them']);
     expect(getSettings()).toMatchObject({ account: null, firstLaunchDone: false });
     // The memories are still on the phone for a new account.
