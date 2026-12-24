@@ -1,8 +1,10 @@
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import Calendar from 'lucide-react-native/icons/calendar';
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
+import Clock from 'lucide-react-native/icons/clock';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import Globe from 'lucide-react-native/icons/globe';
@@ -18,6 +20,7 @@ import Pause from 'lucide-react-native/icons/pause';
 import Play from 'lucide-react-native/icons/play';
 import Plus from 'lucide-react-native/icons/plus';
 import Search from 'lucide-react-native/icons/search';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import User from 'lucide-react-native/icons/user';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
 import X from 'lucide-react-native/icons/x';
@@ -39,6 +42,7 @@ const icons = {
   lock: Lock,
   new: ImagePlus,
   noInternet: WifiOff,
+  phone: Smartphone,
   pin: MapPin,
   pause: Pause,
   play: Play,
@@ -47,7 +51,9 @@ const icons = {
   tick: Check,
   trip: Luggage,
   unplaced: MapPinOff,
+  upload: ArrowUp,
   user: User,
+  waiting: Clock,
 };
 
 export type IconName = keyof typeof icons;

@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { formatDayAndTime } from '../data/dates';
 import { pictureOf, type Item } from '../data/library';
 import { tooLong } from '../data/limits';
+import { percentOf, uploadStateOf, uploadStatus, type UploadState } from '../data/uploads';
 import { text } from '../text';
 import { colors } from '../theme/theme';
 import { Press } from './Press';
@@ -48,11 +49,19 @@ const wasKept = (item: Item) => !!item.cover;
 const isSameRow = (row: Row, seen: Row) => ('title' in seen ? row.key === seen.key : 'items' in row && row.items.some(({ id }) => id === seen.items[0].id));
 const digits = (items: Item[], is: (item: Item) => boolean) => items.map(item => (is(item) ? '1' : '0')).join('');
 
+/** One word for each photo, for example "waiting,,uploading 45". */
+const uploadsOf = (items: Item[], status: ReturnType<typeof uploadStatus.get>) =>
+  items.map(({ id, cover }) => {
+    const state = cover && uploadStateOf(id, status);
+    return state ? (state === 'uploading' ? `${state} ${percentOf(status)}` : state) : '';
+  }).join();
+
 export const describe = ({ video, town, takenAt }: Item) => [video ? text.video : text.photo, town, takenAt != null && formatDayAndTime(takenAt)].filter(Boolean).join(', ');
 
 /** Photos in rows. It draws only the rows near the screen, so it works for thousands. */
 export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, onLongPress, bottom, below, allKept = false, isKept = wasKept, hint }: Props) {
   const { fontScale } = useWindowDimensions();
+  const uploads = uploadStatus.use();
   const { room, sideways, padding: { paddingLeft, paddingRight } } = useRoom();
   const columns = Math.max(3, Math.floor(room / (sideways ? TILE_SIDEWAYS : TILE)));
   const size = (room - (columns - 1) * GAP) / columns;
@@ -95,9 +104,9 @@ export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, on
           )}
         </View>
       ) : (
-        <Tiles items={row.items} picks={picked && digits(row.items, ({ id }) => picked.has(id))} kept={allKept ? '' : digits(row.items, isKept)} hint={hint} off={off} size={size} left={paddingLeft} onPress={onPress} onLongPress={onLongPress} />
+        <Tiles items={row.items} picks={picked && digits(row.items, ({ id }) => picked.has(id))} kept={allKept ? '' : digits(row.items, isKept)} uploads={uploadsOf(row.items, uploads)} hint={hint} off={off} size={size} left={paddingLeft} onPress={onPress} onLongPress={onLongPress} />
       ),
-    [picked, off, size, paddingLeft, paddingRight, titleHeight, allKept, isKept, hint, onPress, onLongPress],
+    [picked, off, size, paddingLeft, paddingRight, titleHeight, allKept, isKept, uploads, hint, onPress, onLongPress],
   );
   return (
     <FlatList
@@ -116,8 +125,9 @@ export function PhotoGrid({ sections, header, picked, off = tooLong, onPress, on
   );
 }
 
-/** `picks` and `kept` have one digit for each photo, so a row is drawn again only when something in it changes. */
-const Tiles = memo(({ items, picks, kept, hint, off, size, left, onPress, onLongPress }: { items: Item[]; picks: string | null; kept: string; hint?: string; off: (item: Item) => boolean; size: number; left: number; onPress: OnItem; onLongPress?: OnItem }) => {
+/** `picks`, `kept` and `uploads` are texts about all photos of the row, so a row is drawn again only when something in it changes. */
+const Tiles = memo(({ items, picks, kept, uploads, hint, off, size, left, onPress, onLongPress }: { items: Item[]; picks: string | null; kept: string; uploads: string; hint?: string; off: (item: Item) => boolean; size: number; left: number; onPress: OnItem; onLongPress?: OnItem }) => {
+  const states = uploads.split(',').map(one => one.split(' ') as [UploadState | '', string?]);
   return (
     <View style={[styles.row, { height: size + GAP, paddingLeft: left }]}>
       {items.map((item, i) => (
@@ -129,6 +139,8 @@ const Tiles = memo(({ items, picks, kept, hint, off, size, left, onPress, onLong
           hint={hint}
           seconds={item.video ? item.seconds : undefined}
           previewOnly={!!item.cover && !item.phoneId && !item.photo}
+          upload={states[i][0] || undefined}
+          percent={Number(states[i][1] ?? 0)}
           onPress={() => onPress(item)}
           onLongPress={onLongPress && (() => onLongPress(item))}
           style={{ width: size }}

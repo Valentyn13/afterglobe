@@ -5,6 +5,7 @@ import { keepAll, removeKept, type KeepResult } from '../data/keeping';
 import { useLibrary, type Item } from '../data/library';
 import { count, LIMITS, roomLeft, thatFit, tooLong } from '../data/limits';
 import { photoStatus } from '../data/photos';
+import { getSettings, saveSettings } from '../data/settings';
 import { text } from '../text';
 import { formatLength } from './PhotoTile';
 import { isMadeUp, useKeep } from './useKeep';
@@ -41,6 +42,13 @@ export function useHoldToKeep() {
     });
 
   const isFull = (video: boolean): Hint => text.keep[areas.length ? 'fullHidden' : 'full'](video, LIMITS[video ? 'videos' : 'photos']);
+  /** Once, the first time that the user keeps a video above 1080p. */
+  const videoQuality = (ids: number[]): { title: string; body: string } | null => {
+    const { videoQualitySeen } = getSettings();
+    if (videoQualitySeen || !dots.some(item => item.large && ids.includes(item.id))) return null;
+    saveSettings({ videoQualitySeen: true });
+    return text.uploads.videoQuality;
+  };
   /** Says why something was not kept. */
   const explain = ({ refused }: KeepResult, items: Item[]) => {
     const [one] = refused;
@@ -76,7 +84,10 @@ export function useHoldToKeep() {
       console.warn('A photo could not be kept', error);
       return { kept: [], failed: [item.id], refused: [] };
     });
-    if (result.kept.length) return AccessibilityInfo.announceForAccessibility(text.keep.done(1));
+    if (result.kept.length) {
+      setHint(videoQuality(result.kept));
+      return AccessibilityInfo.announceForAccessibility(text.keep.done(1));
+    }
     want(item, null);
     if (result.failed.length) setHint({ ...text.keep.failed(1), error: true, action: { title: text.tryAgain, onPress: () => { change(item); } } });
     else explain(result, [item]);
@@ -87,8 +98,11 @@ export function useHoldToKeep() {
     setHint(null);
     const result = await keep(items);
     explain(result, items);
+    if (result.failed.length || result.refused.length) return;
+    const quality = videoQuality(result.kept);
     // One tap changed many, so one tap can also take it back.
-    if (result.kept.length > 1 && !result.failed.length && !result.refused.length) setHint({ title: text.keep.done(result.kept.length), action: { title: words.undo, onPress: () => { takeBack(result.kept); } } });
+    if (result.kept.length < 2) setHint(quality);
+    else setHint({ title: text.keep.done(result.kept.length), body: quality ? `${quality.title}. ${quality.body}` : undefined, action: { title: words.undo, onPress: () => { takeBack(result.kept); } } });
   };
   const takeBack = async (which: number[]) => {
     setHint(null);

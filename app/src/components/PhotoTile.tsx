@@ -1,5 +1,6 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Picture } from '../data/library';
+import type { UploadState } from '../data/uploads';
 import { colors, radius } from '../theme/theme';
 import { text } from '../text';
 import { Icon } from './Icon';
@@ -22,6 +23,10 @@ export type TileProps = {
   seconds?: number;
   /** The original is gone from the phone. */
   previewOnly?: boolean;
+  /** For a kept memory that is not in the account yet. */
+  upload?: UploadState;
+  /** In percent, while it is uploaded. */
+  percent?: number;
   /** How many more are behind this one, for example "+11". */
   more?: number;
   onPress?: () => void;
@@ -32,17 +37,20 @@ export type TileProps = {
 /** A little shorter than normal, because holding is the way to keep a photo. */
 const HOLD = 350;
 
+const UPLOAD_ICONS = { local: 'phone', waiting: 'waiting', preparing: 'upload', uploading: 'upload', failed: 'alert' } as const;
+
 export const formatLength = (seconds: number) => {
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function PhotoTile({ photo, large, label, hint, state = 'normal', seconds, previewOnly, more, onPress, onLongPress, style }: TileProps) {
+export function PhotoTile({ photo, large, label, hint, state = 'normal', seconds, previewOnly, upload, percent, more, onPress, onLongPress, style }: TileProps) {
   const says = [
     label,
     state === 'kept' && text.tile.kept,
     seconds != null && text.tile.video(formatLength(seconds)),
     previewOnly && text.tile.previewOnly,
+    upload && text.tile.upload[upload],
     more && text.tile.more(more),
   ];
   const Tile = onPress ? Press : View;
@@ -67,6 +75,12 @@ export function PhotoTile({ photo, large, label, hint, state = 'normal', seconds
           <Icon name="imageOff" size={14} />
         </View>
       )}
+      {upload && (
+        <View style={[styles.chip, styles.upload]}>
+          <Icon name={UPLOAD_ICONS[upload]} size={14} color={upload === 'failed' ? 'danger' : 'textPrimary'} />
+          {!!percent && <Txt kind="small" maxFontSizeMultiplier={1.6}>{`${percent}%`}</Txt>}
+        </View>
+      )}
       {state !== 'normal' && state !== 'off' && <Tick state={state} style={styles.tick} />}
       {!!more && (
         <View style={styles.more}>
@@ -88,5 +102,6 @@ const styles = StyleSheet.create({
   chip: { position: 'absolute', left: 8, minHeight: 20, paddingHorizontal: 6, borderRadius: radius.round, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glass },
   length: { bottom: 10 },
   preview: { top: 8, width: 26, height: 26 },
+  upload: { top: 8, left: undefined, right: 8, minWidth: 26, minHeight: 26, flexDirection: 'row', gap: 3 },
   more: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.moreShade },
 });

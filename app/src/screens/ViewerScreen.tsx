@@ -17,6 +17,7 @@ import { BottomSheet, SideBySide } from '../components/Sheet';
 import { Tick } from '../components/Tick';
 import { Txt } from '../components/Txt';
 import { isMadeUp, useKeep } from '../components/useKeep';
+import { UploadStateNotice } from '../components/UploadNotice';
 import { useRoom, WIDEST } from '../components/useRoom';
 import { PlayButton, Position, VideoClip } from '../components/VideoClip';
 import { Zoomable } from '../components/Zoomable';
@@ -25,6 +26,7 @@ import { removeKept } from '../data/keeping';
 import { pictureOf, useItems, useLibrary, type Item } from '../data/library';
 import { LIMITS, roomLeft, tooLong } from '../data/limits';
 import { photoStatus } from '../data/photos';
+import { uploadStateOf, uploadStatus } from '../data/uploads';
 import { globeView, widerFor } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -259,13 +261,15 @@ function Actions({ item }: { item: Item }) {
   const { used, areas } = useLibrary();
   const limited = photoStatus.use().access === 'limited';
   const { keep, progress, failed } = useKeep();
+  const saved = !uploadStateOf(item.id, uploadStatus.use());
   if (isMadeUp(item)) return <Notice {...text.keep.madeUp} />;
   const move = () => navigate('PlaceOnMap', { items: [item.id] });
   if (item.lat == null) return <Button title={words.place} onPress={move} />;
   if (item.cover) {
     return (
       <>
-        {!item.phoneId && <Notice icon="imageOff" {...words.onlyCopy(item.video, limited)} />}
+        {!item.phoneId && <Notice icon="imageOff" {...words.onlyCopy(item.video, limited, saved)} />}
+        <UploadStateNotice item={item} />
         <SideBySide>
           <Button kind="quiet" title={words.move} onPress={move} style={styles.move} />
           <Button kind="quiet" title={words.remove} onPress={() => navigate('RemoveKept', { id: item.id })} style={styles.remove} />
@@ -303,6 +307,7 @@ export function RemoveKeptSheet({ navigation, route }: NativeStackScreenProps<Ro
   const limited = photoStatus.use().access === 'limited';
   const lost = !!item && !item.phoneId;
   const say = text.remove;
+  const saved = !uploadStateOf(id, uploadStatus.use());
   const remove = async () => {
     if (stay || !item || item.lat == null) navigation.goBack();
     else {
@@ -316,7 +321,7 @@ export function RemoveKeptSheet({ navigation, route }: NativeStackScreenProps<Ro
   return (
     <BottomSheet
       title={say.title}
-      body={!lost ? say.stays : limited ? say.lostLimited : say.lost}
+      body={!lost ? say.stays(saved) : limited ? say.lostLimited(saved) : say.lost(saved)}
       onClose={navigation.goBack}
       footer={
         <View style={styles.sheetButtons}>

@@ -1,24 +1,50 @@
 import PhotoIndex, { type UploadFile } from '../../modules/photo-index';
 import { checkAccount } from './account';
-import { database, write } from './database';
+import { database, NEW_ID, write } from './database';
 import { callServer, changeMemory, removeMemory, type Answer } from './server';
-import { getSettings } from './settings';
+import { getSettings, saveSettings } from './settings';
 import { createStore } from './store';
 
 // Sends kept memories to the account: first the server gives links, then the phone sends the files straight to the
 // storage, and only when the server has seen all of them, the memory counts as saved.
 
-export const uploadStatus = createStore<{
-  /** The memory that is on its way, and how much of it has arrived, from 0 to 1. */
-  sending: { itemId: number; done: number } | null;
+type Status = {
+  /** The kept memories that are not in the account yet, also from hidden areas. `wanted`: it is sent without asking. */
+  missing: ReadonlyMap<number, { problem: string | null; wanted: boolean }>;
+  /** The memory that is on its way, and how much of it has arrived, from 0 to 1. Null while its file is prepared. */
+  sending: { itemId: number; done: number | null } | null;
   /** Why nothing is sent now, although something waits. */
   waitsFor: 'wifi' | 'internet' | null;
-  /** Goes up when a memory is saved or fails. */
-  version: number;
-}>({ sending: null, waitsFor: null, version: 0 });
+};
+export const uploadStatus = createStore<Status>({ missing: new Map(), sending: null, waitsFor: null });
 
-const show = (change: Partial<ReturnType<typeof uploadStatus.get>>) => uploadStatus.set(change);
-const news = () => show({ version: uploadStatus.get().version + 1 });
+const show = (change: Partial<Status>) => uploadStatus.set(change);
+
+/** `local`: it stays on the phone until the user taps Upload. */
+export type UploadState = 'local' | 'waiting' | 'preparing' | 'uploading' | 'failed';
+/** Nothing means that it is safe in the account. */
+export function uploadStateOf(itemId: number, { missing, sending }: Pick<Status, 'missing' | 'sending'>): UploadState | undefined {
+  const item = missing.get(itemId);
+  if (!item) return undefined;
+  if (sending?.itemId === itemId) return sending.done == null ? 'preparing' : 'uploading';
+  if (item.problem) return 'failed';
+  return item.wanted ? 'waiting' : 'local';
+}
+
+/** Never 100, because only the server can say that everything has arrived. */
+export const percentOf = ({ sending }: Pick<Status, 'sending'>) => Math.min(99, Math.round((sending?.done ?? 0) * 100));
+
+/** What was kept until then is sent. */
+const until = () => {
+  const { autoUpload, uploadKeptUntil } = getSettings();
+  return autoUpload ? Number.MAX_SAFE_INTEGER : uploadKeptUntil;
+};
+
+async function news() {
+  const rows = await (await database()).getAllAsync<{ item_id: number; kept_at: number; problem: string | null }>('SELECT item_id, kept_at, problem FROM kept WHERE uploaded_at IS NULL');
+  if (!rows.length && !uploadStatus.get().missing.size) return;
+  show({ missing: new Map(rows.map(({ item_id, kept_at, problem }) => [item_id, { problem, wanted: kept_at <= until() }])) });
+}
 
 export type Connection = 'none' | 'wifi' | 'mobile';
 let connection: Connection = 'none';
@@ -56,20 +82,21 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export function upload(now: Connection = connection): Promise<void> {
   connection = now;
   again = true;
-  clearTimeout(timer);
+  // A large file can be on its way for minutes, and the user sees at once what else waits.
+  if (running) news().catch(error => console.warn(error));
   running ??= (async () => {
-    try {
-      while (again) {
-        again = false;
+    while (again) {
+      again = false;
+      clearTimeout(timer);
+      try {
         await round();
+      } catch (error) {
+        if (!(error instanceof Stop)) console.warn('Uploading stopped', error);
+        later();
       }
-    } catch (error) {
-      if (!(error instanceof Stop)) console.warn('Uploading stopped', error);
-      later();
-    } finally {
-      running = undefined;
       show({ sending: null });
     }
+    running = undefined;
   })();
   return running;
 }
@@ -82,8 +109,26 @@ function later() {
 /** The user wants the ones that failed to be tried again. */
 export async function tryAgain() {
   await write(txn => txn.runAsync('UPDATE kept SET problem = NULL, tries = 0 WHERE uploaded_at IS NULL'));
-  news();
   return upload();
+}
+
+/** The user wants everything that is only on the phone to be uploaded now. */
+export function uploadAll() {
+  saveSettings({ uploadKeptUntil: Date.now() });
+  return tryAgain();
+}
+
+/** Someone logged in with another account, which has nothing of what is on this phone. */
+async function startWith(accountId: string) {
+  const { uploadedTo } = getSettings();
+  if (uploadedTo === accountId) return;
+  if (uploadedTo) {
+    await write(async txn => {
+      await txn.runAsync(`UPDATE kept SET memory_id = ${NEW_ID}, uploaded_at = NULL, problem = NULL, tries = 0, changes = 0`);
+      await txn.runAsync('DELETE FROM removed');
+    });
+  }
+  saveSettings({ uploadedTo: accountId });
 }
 
 const nameOf = ({ item_id, kept_at }: Pick<Waiting, 'item_id' | 'kept_at'>) => `${item_id}-${Math.round(kept_at)}`;
@@ -96,22 +141,23 @@ async function round() {
     if (getSettings().account?.id !== account.id) throw new Stop('The user has logged out');
     if (connection === 'none') throw new Stop('No internet');
   };
+  await startWith(account.id);
+  await news();
   const db = await database();
-  const count = async (sql: string) => (await db.getFirstAsync<{ n: number }>(`SELECT count(*) AS n FROM ${sql}`))!.n;
-  const waiting = 'kept WHERE uploaded_at IS NULL AND problem IS NULL';
+  const WAITING = 'uploaded_at IS NULL AND problem IS NULL AND kept_at <= ?';
+  const somethingWaits = async () => !!(await db.getFirstAsync(`SELECT 1 FROM kept WHERE ${WAITING}`, until()));
 
-  if (connection === 'none') return show({ waitsFor: (await count(waiting)) ? 'internet' : null });
+  if (connection === 'none') return show({ waitsFor: (await somethingWaits()) ? 'internet' : null });
   await tellChanges(check);
 
   /** Each memory gets one chance in a round. */
   const seen = new Set<number>();
   for (;;) {
-    const { autoUpload, uploadOnMobile } = getSettings();
-    const noWifi = connection === 'mobile' && !uploadOnMobile;
-    show({ waitsFor: noWifi && autoUpload && (await count(waiting)) ? 'wifi' : null });
-    if (noWifi || !autoUpload) return;
+    const noWifi = connection === 'mobile' && !getSettings().uploadOnMobile;
+    show({ waitsFor: noWifi && (await somethingWaits()) ? 'wifi' : null });
+    if (noWifi) return;
     // The ones that failed before go last, so they never block the others.
-    const all = await db.getAllAsync<Waiting>(`SELECT item_id, memory_id, kept_at, preview, tries, phone_id, video, taken_at, width, height, seconds, lat, lng, town_id, town, ${MINE} FROM kept JOIN items ON items.id = item_id WHERE uploaded_at IS NULL AND problem IS NULL ORDER BY tries, kept_at`);
+    const all = await db.getAllAsync<Waiting>(`SELECT item_id, memory_id, kept_at, preview, tries, phone_id, video, taken_at, width, height, seconds, lat, lng, town_id, town, ${MINE} FROM kept JOIN items ON items.id = item_id WHERE ${WAITING} ORDER BY tries, kept_at`, until());
     await PhotoIndex.clearUploads(all.map(nameOf));
     const next = all.find(({ item_id }) => !seen.has(item_id));
     if (!next) {
@@ -119,7 +165,7 @@ async function round() {
       return;
     }
     seen.add(next.item_id);
-    show({ sending: { itemId: next.item_id, done: 0 } });
+    show({ sending: { itemId: next.item_id, done: null } });
     try {
       await send(next, check);
     } catch (error) {
@@ -127,8 +173,8 @@ async function round() {
       const problem = FINAL.includes(error.message) ? error.message : next.tries + 1 >= TRIES ? 'failed' : null;
       console.warn('A memory could not be uploaded', error.message);
       await write(txn => txn.runAsync('UPDATE kept SET tries = tries + 1, problem = ? WHERE item_id = ? AND kept_at = ?', problem, next.item_id, next.kept_at));
-      if (problem) news();
     }
+    await news();
     show({ sending: null });
     check();
     await tellChanges(check);
@@ -186,6 +232,7 @@ async function send(item: Waiting, check: () => void) {
       check();
       const { uploadOnMobile } = getSettings();
       if (connection === 'mobile' && !uploadOnMobile) throw new Stop('No Wi-Fi');
+      if (kept_at > until()) throw new Stop('The user turned it off');
       let status;
       try {
         status = await PhotoIndex.sendFile(link, from, start, bytes, type, uploadOnMobile);
@@ -196,16 +243,16 @@ async function send(item: Waiting, check: () => void) {
       if (status !== 200) throw new Failure(`The storage answered ${status}`);
       return true;
     };
+    show({ sending: { itemId: item_id, done: done / file.bytes } });
     if (started.small && !(await put(started.small.url, small, 0, file.smallBytes, started.small.type))) return;
     for (const { url, from, bytes, type } of parts) {
-      show({ sending: { itemId: item_id, done: done / file.bytes } });
       if (!(await put(url, file.file, from, bytes, type))) return;
       done += bytes;
+      show({ sending: { itemId: item_id, done: done / file.bytes } });
     }
     await read(await callServer('finish-upload', { id: started.id }));
   }
   await write(txn => txn.runAsync(`UPDATE kept SET uploaded_at = ?, tries = 0 WHERE ${mine}`, Date.now(), item_id, kept_at));
-  news();
 }
 
 /** What the user removed or changed goes first. It is little, so it also goes without Wi-Fi. */

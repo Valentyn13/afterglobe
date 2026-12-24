@@ -23,6 +23,8 @@ export type Item = {
   phoneId: string | null;
   video: boolean;
   seconds: number;
+  /** A video that is made smaller before it is uploaded. */
+  large?: boolean;
   /** Null in Unplaced. */
   lat: number | null;
   lng: number | null;
@@ -78,10 +80,10 @@ const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos
 
 const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
 
-type Row = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
+type Row = { id: number; phone_id: string | null; video: number; seconds: number; large: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
 type KeptRow = Row & { preview: string };
 type PhoneRow = Row & { is_new: number };
-const COLUMNS = `id, phone_id, video, seconds, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
+const COLUMNS = `id, phone_id, video, seconds, video AND min(width, height) > 1080 AS large, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
 
 export async function readLibrary(): Promise<Library> {
   const { access, version } = photoStatus.get();
@@ -137,6 +139,7 @@ const itemOf = (row: Row): Item => ({
   phoneId: row.phone_id,
   video: !!row.video,
   seconds: row.seconds,
+  large: !!row.large,
   lat: row.lat,
   lng: row.lng,
   townId: row.town_id ?? '',

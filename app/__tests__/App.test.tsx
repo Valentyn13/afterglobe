@@ -572,6 +572,123 @@ describe('the globe', () => {
     });
   });
 
+  describe('uploading', () => {
+    const { functions }: { functions: { invoke: jest.Mock } } = require('@supabase/supabase-js');
+    const { network: net } = require('expo-network');
+    const { keepAll } = require('../src/data/keeping') as typeof import('../src/data/keeping');
+    const works = functions.invoke.getMockImplementation()!;
+    /** Keeps everything on the phone. */
+    const keepThem = async () => {
+      const ids = (await (await database()).getAllAsync<{ id: number }>('SELECT id FROM items ORDER BY id')).map(({ id }) => id);
+      await act(async () => { await keepAll(ids); });
+      await wait();
+    };
+    const change = (name: string, on: boolean) => act(() => app.root.find(item => item.props.accessibilityLabel === name && typeof item.props.onValueChange === 'function').props.onValueChange(on));
+    /** Opens the app again with another network. */
+    const openWith = async (state: object) => {
+      Object.assign(net, { isConnected: true, isInternetReachable: true, type: 'WIFI' }, state);
+      act(() => app.update(<App key={JSON.stringify(state)} />));
+      await wait();
+    };
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      saveSettings({ autoUpload: true, uploadOnMobile: false, uploadKeptUntil: 0, videoQualitySeen: true });
+      phone.previews.clear();
+      phone.add(Date.now() - 5000);
+      phone.add(Date.now() - 9000);
+    });
+    afterEach(() => {
+      warn.mockRestore();
+      saveSettings({ autoUpload: true, uploadOnMobile: false });
+      functions.invoke.mockImplementation(works);
+      delete net.type;
+      Object.assign(net, { isConnected: true, isInternetReachable: true });
+    });
+
+    test('what is in the account has no sign, and nothing asks for attention', async () => {
+      await open({});
+      await keepThem();
+      tap('Memories');
+      expect(page()).toContain('2 kept in 1 place');
+      expect(page()).not.toMatch(/upload|only on this phone/i);
+      tap('Dates');
+      button('Photo, Lviv, …');
+      expect(app.root.findAll(item => /upload/.test(item.props.accessibilityLabel ?? ''))).toEqual([]);
+    });
+
+    test('with automatic upload off they stay on the phone until the user taps Upload', async () => {
+      await open({});
+      tap('Profile', 'Settings');
+      expect(page()).toContain('Uploads use Wi-Fi only. Your original videos stay on your phone.');
+      change('Upload automatically', false);
+      expect(page()).toContain('What you keep stays on this phone until you tap Upload in Memories.');
+      functions.invoke.mockClear();
+      await keepThem();
+      expect(functions.invoke).not.toHaveBeenCalled();
+      tap('Memories');
+      expect(page()).toContain('2 memories only on this phone');
+      tap('Dates');
+      const [first] = app.root.findAll(item => /only on this phone$/.test(item.props.accessibilityLabel ?? '') && !!item.props.onPress);
+      act(() => first.props.onPress());
+      await wait();
+      expect(page()).toContain('To save it in your account, tap Upload in Memories. Do not delete the original before it is uploaded.');
+      tap('Back', 'Upload');
+      await wait();
+      expect(functions.invoke).toHaveBeenCalledTimes(2);
+      expect(page()).not.toContain('only on this phone');
+    });
+
+    test('a failed one says why, and Try again sends it', async () => {
+      functions.invoke.mockImplementation(async () => ({ data: null, error: { context: { status: 400, json: async () => ({ error: 'full' }) } } }));
+      await open({});
+      await keepThem();
+      tap('Memories');
+      expect(page()).toContain('2 memories could not be uploaded');
+      tap('Lviv2 kept…');
+      const [first] = app.root.findAll(item => /not uploaded$/.test(item.props.accessibilityLabel ?? '') && !!item.props.onPress);
+      act(() => first.props.onPress());
+      await wait();
+      expect(page()).toContain('Your account is full');
+      functions.invoke.mockImplementation(works);
+      tap('Try again');
+      await wait();
+      expect(page()).not.toContain('Your account is full');
+      tap('Back', 'Back');
+      expect(page()).not.toContain('could not be uploaded');
+    });
+
+    test('without Wi-Fi or internet it says what they wait for', async () => {
+      net.type = 'CELLULAR';
+      await open({});
+      await keepThem();
+      tap('Memories');
+      expect(page()).toContain('2 uploads are waiting for Wi-Fi\nYou can allow mobile data in Settings.');
+      await openWith({ isConnected: false });
+      expect(page()).toContain('No internet\n2 uploads are waiting. They continue on Wi-Fi.');
+      tap('Memories');
+      expect(page()).toContain('2 uploads are waiting for the internet');
+      await openWith({ type: 'CELLULAR' });
+      tap('Profile', 'Settings');
+      change('Use mobile data', true);
+      await wait();
+      tap('Memories');
+      expect(page()).not.toContain('waiting');
+    });
+
+    test('with hidden areas it gives no numbers', async () => {
+      await open({});
+      act(() => saveSettings({ autoUpload: false }));
+      await keepThem();
+      await act(() => saveArea({ name: 'Far', lat: -40, lng: 170, meters: 500 }));
+      await wait();
+      tap('Memories');
+      expect(page()).toContain('Some memories only on this phone');
+      expect(page()).not.toMatch(/2 memories/);
+      for (const { id } of await (await database()).getAllAsync<{ id: number }>('SELECT id FROM hidden_areas')) await act(() => removeArea(id));
+    });
+  });
+
   describe('keeping', () => {
     const now = new Date();
     const at = (minutes: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0).getTime() - DAY + minutes * 60_000;
@@ -711,7 +828,7 @@ describe('the globe', () => {
       await act(checkPhotos);
       await wait();
       hold(label('Photo', 1));
-      expect(page()).toContain('This is the only copy, and you cannot get it back.');
+      expect(page()).toContain('The copy in your account is deleted too, and you cannot get it back.');
       tap('Keep it');
       expect(await kept()).toHaveLength(1);
       hold(label('Photo', 1));
@@ -809,9 +926,9 @@ describe('the globe', () => {
       phone.delete(id);
       await act(checkPhotos);
       await wait();
-      expect(page()).toContain('The original is not on this phone\nThis smaller copy is the only one in Afterglobe.');
+      expect(page()).toContain('The original is not on this phone\nHere you see a smaller copy.');
       tap('Remove from globe');
-      expect(page()).toContain('This is the only copy, and you cannot get it back.');
+      expect(page()).toContain('The copy in your account is deleted too, and you cannot get it back.');
       tap('Remove the only copy');
       await wait();
       expect(await kept()).toEqual([]);
@@ -1468,7 +1585,7 @@ describe('the globe', () => {
     test('Help says that Keep is not a backup, and Credits name what the licenses ask for', async () => {
       await open({});
       tap('Profile', 'Help and support');
-      expect(page()).toContain('For a video, only one picture is saved for now, not the video.');
+      expect(page()).toContain('videos are uploaded in up to 1080p.');
       expect(page()).toContain('Afterglobe is not a backup.');
       expect(page()).not.toContain('@');
       tap('Back', 'Settings', 'Credits');

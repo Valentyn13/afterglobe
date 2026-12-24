@@ -25,8 +25,12 @@ export type Settings = {
   /** After the first launch, the globe explains the rule and then offers the period from the last onboarding step. */
   firstPhotos: 'rule' | 'offer' | 'done';
   showPhonePhotos: boolean;
-  /** Kept memories go to the account without asking. When it is off, they wait until the user uploads them. */
+  /** Kept memories go to the account without asking. When it is off, they wait until the user taps Upload. */
   autoUpload: boolean;
+  /** When the user last tapped Upload. What was kept before goes to the account, also when autoUpload is off. */
+  uploadKeptUntil: number;
+  /** The id of the account that has what was uploaded. */
+  uploadedTo: string | null;
   /** Also without Wi-Fi. */
   uploadOnMobile: boolean;
   /** Which map style the globe has. */
@@ -36,6 +40,8 @@ export type Settings = {
   /** How soon a group becomes smaller groups when the user zooms in. */
   splitting: Splitting;
   answers: Answers;
+  /** The app has said that videos are uploaded in 1080p. */
+  videoQualitySeen: boolean;
   /** The user closed the message about selected photos. */
   selectedPhotosSeen: boolean;
   /** Shows the test options in Profile, also in the real app. See SettingsScreen. */
@@ -48,7 +54,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, autoUpload: true, uploadOnMobile: false, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null, uploadOnMobile: false, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, videoQualitySeen: false, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

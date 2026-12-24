@@ -10,6 +10,7 @@ import { Press } from '../components/Press';
 import { TabScreen, TabTitle, TOP, TopShade } from '../components/Screen';
 import { Segments } from '../components/Segments';
 import { useTabBarSpace } from '../components/TabBar';
+import { UploadNotice, useUploadCounts } from '../components/UploadNotice';
 import { Txt } from '../components/Txt';
 import { useRoom, useSameTop, WIDEST } from '../components/useRoom';
 import { formatMonths } from '../data/dates';
@@ -28,6 +29,7 @@ export function MemoriesScreen() {
   const { insets, padding, sideways } = useRoom();
   const bottom = useTabBarSpace();
   const { keptPhotos, keptVideos, places } = useLibrary();
+  const { sending, quiet, waitsFor } = useUploadCounts();
   const [by, setBy] = useState<By>('places');
   const columns = sideways ? 2 : 1;
   const rows = useMemo(() => Array.from({ length: Math.ceil(places.length / columns) }, (_, i) => places.slice(i * columns, (i + 1) * columns)), [places, columns]);
@@ -39,7 +41,8 @@ export function MemoriesScreen() {
   const open = useCallback(({ id, place }: KeptPlace) => navigate('Place', { id, name: place }), [navigate]);
   const header = (
     <View onLayout={({ nativeEvent }) => { headerHeight.current = nativeEvent.layout.height - insets.top; }} style={[styles.header, padding, { paddingTop: insets.top + TOP }]}>
-      <TabTitle title={words.title} subtitle={text.keptIn(keptPhotos + keptVideos, places.length)} />
+      <TabTitle title={words.title} subtitle={`${text.keptIn(keptPhotos + keptVideos, places.length)}${sending && !waitsFor ? `, ${text.uploads.now(quiet ? null : sending)}` : ''}`} />
+      <UploadNotice />
       <View style={styles.by}>
         <Segments options={BY} selected={by} onSelect={setBy} />
       </View>

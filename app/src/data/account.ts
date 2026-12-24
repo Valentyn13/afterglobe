@@ -63,7 +63,7 @@ export async function enterCode(email: string, code: string): Promise<Problem | 
   saveSettings({ account: { id: user.id, email: user.email ?? email } });
 }
 
-/** Logs out on this phone only, also without internet. The memories stay on the phone until uploads work: then they leave it, and the app warns first when something is not uploaded. */
+/** Logs out on this phone only, also without internet. The memories stay on the phone. Later they leave it, when they can come back at the next login, and the app warns first when something is not uploaded. */
 export const logOut = () => leave();
 
 function leave(change?: Partial<Settings>) {

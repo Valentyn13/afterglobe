@@ -4,18 +4,18 @@ import { TestServer } from '../testing/server';
 
 const mockPhone = new TestPhone();
 const mockServer = new TestServer();
-const mockSettings = { account: { id: 'u1' } as { id: string } | null, firstLaunchDone: true, autoUpload: true, uploadOnMobile: false };
+const mockSettings = { account: { id: 'u1' } as { id: string } | null, firstLaunchDone: true, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null as string | null, uploadOnMobile: false };
 jest.mock('expo-sqlite', () => require('../testing/sqlite'));
 jest.mock('expo-media-library', () => ({ getPermissionsAsync: () => mockPhone.permission() }));
 jest.mock('../modules/photo-index', () => ({ __esModule: true, get default() { return mockPhone.module; } }));
-jest.mock('../src/data/settings', () => ({ useSettings: () => mockSettings, getSettings: () => mockSettings }));
+jest.mock('../src/data/settings', () => ({ useSettings: () => mockSettings, getSettings: () => mockSettings, saveSettings: (change: object) => Object.assign(mockSettings, change) }));
 jest.mock('../src/data/server', () => mockServer.module);
 const mockCheckAccount = jest.fn();
 jest.mock('../src/data/account', () => ({ checkAccount: mockCheckAccount }));
 
 const phone = mockPhone;
 const server = mockServer;
-const { upload, tryAgain, uploadStatus } = require('../src/data/uploads') as typeof Uploads;
+const { upload, tryAgain, uploadAll, uploadStateOf, uploadStatus } = require('../src/data/uploads') as typeof Uploads;
 const { keepAll, removeKept } = require('../src/data/keeping') as typeof import('../src/data/keeping');
 const { clearPlace, setPlace } = require('../src/data/placing') as typeof import('../src/data/placing');
 const { setTrip } = require('../src/data/trips') as typeof import('../src/data/trips');
@@ -47,7 +47,7 @@ beforeEach(async () => {
   phone.uploads.clear();
   phone.send = server.receive;
   Object.assign(server, { memories: new Map(), refuse: new Map(), asked: [], online: true, loggedIn: true, room: 500 });
-  Object.assign(mockSettings, { account: { id: 'u1' }, autoUpload: true, uploadOnMobile: false });
+  Object.assign(mockSettings, { account: { id: 'u1' }, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null, uploadOnMobile: false });
   await (await database()).execAsync('DELETE FROM kept; DELETE FROM removed; DELETE FROM items; DELETE FROM library');
 });
 
@@ -128,6 +128,72 @@ test('nothing is sent when automatic upload is off, or without a login', async (
   mockSettings.account = null;
   await upload('wifi');
   expect(server.asked).toEqual([]);
+});
+
+test('with automatic upload off, Upload sends what is there, and nothing that is kept later', async () => {
+  mockSettings.autoUpload = false;
+  const first = await keep();
+  await upload('mobile');
+  expect(uploadStateOf(first.id, uploadStatus.get())).toBe('local');
+  expect(uploadStatus.get().waitsFor).toBeNull();
+  // The user asked for it, so it goes when the Wi-Fi is back.
+  await uploadAll();
+  expect(uploadStateOf(first.id, uploadStatus.get())).toBe('waiting');
+  expect(uploadStatus.get().waitsFor).toBe('wifi');
+  jest.advanceTimersByTime(1000);
+  const later = await keep();
+  await upload('wifi');
+  expect(saved()).toHaveLength(1);
+  expect(uploadStateOf(first.id, uploadStatus.get())).toBeUndefined();
+  expect(uploadStateOf(later.id, uploadStatus.get())).toBe('local');
+});
+
+test('turning automatic upload off stops a large file', async () => {
+  const { id } = await keep({ video: true, seconds: 40, bytes: 35_000_000 });
+  phone.send = (...all) => {
+    if (sends().length === 1) mockSettings.autoUpload = false;
+    return server.receive(...all);
+  };
+  await upload('wifi');
+  expect(sends()).toEqual(['send small', 'send 1']);
+  await upload('wifi');
+  expect(uploadStateOf(id, uploadStatus.get())).toBe('local');
+});
+
+test('the screens can follow each step', async () => {
+  const [video, photo] = [await keep({ video: true, seconds: 40, bytes: 35_000_000 }), await keep()];
+  const steps: string[] = [];
+  const stop = uploadStatus.follow(() => {
+    const now = uploadStatus.get();
+    const step = [video, photo].map(({ id }) => uploadStateOf(id, now) ?? 'saved').join();
+    if (steps[steps.length - 1] !== step) steps.push(step);
+  });
+  await upload('wifi');
+  stop();
+  expect(steps).toEqual(['waiting,waiting', 'preparing,waiting', 'uploading,waiting', 'saved,waiting', 'saved,preparing', 'saved,uploading', 'saved,saved']);
+});
+
+test('another account has nothing of this phone, so everything goes there again', async () => {
+  const { id } = await keep();
+  await upload('wifi');
+  const before = (await kept(id)).id;
+  const gone = await keep();
+  await upload('wifi');
+  mockSettings.account = null;
+  await removeKept(gone.id);
+  server.memories.clear();
+  server.asked = [];
+  mockSettings.account = { id: 'u2' };
+  await upload('wifi');
+  expect(saved()).toHaveLength(1);
+  expect((await kept(id)).id).not.toBe(before);
+  // What was removed belonged to the other one.
+  expect(server.asked.filter(name => name.startsWith('remove'))).toEqual([]);
+  // The same person comes back: nothing is sent twice.
+  mockSettings.account = null;
+  mockSettings.account = { id: 'u2' };
+  await upload('wifi');
+  expect(sends()).toHaveLength(2);
 });
 
 test('logging out stops it, and an ended login asks to log in again', async () => {
