@@ -79,6 +79,8 @@ PODS:
     - ExpoModulesJSI
   - ExpoNetwork (58.0.6):
     - ExpoModulesCore
+  - ExpoSecureStore (58.0.4):
+    - ExpoModulesCore
   - ExpoSQLite (58.0.20):
     - ExpoModulesCore
   - ExpoVideo (58.0.14):
@@ -2053,6 +2055,7 @@ DEPENDENCIES:
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
   - ExpoModulesWorklets (from `../node_modules/expo-modules-core`)
   - ExpoNetwork (from `../node_modules/expo-network/ios`)
+  - ExpoSecureStore (from `../node_modules/expo-secure-store/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoVideo (from `../node_modules/expo-video/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
@@ -2182,6 +2185,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-modules-core"
   ExpoNetwork:
     :path: "../node_modules/expo-network/ios"
+  ExpoSecureStore:
+    :path: "../node_modules/expo-secure-store/ios"
   ExpoSQLite:
     :path: "../node_modules/expo-sqlite/ios"
   ExpoVideo:
@@ -2381,6 +2386,7 @@ SPEC CHECKSUMS:
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6
   ExpoModulesWorklets: b642e3cb4ceb059c0b86af5856445b25d0e289df
   ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
+  ExpoSecureStore: d2b79661c39643665b44a2fb1369031badb9fccd
   ExpoSQLite: def75ff86e272003fad1ccbd7e954c343d7b67bf
   ExpoVideo: c5e2fee14f8121f42077e3bf24ce7739ab3b8d9a
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4

@@ -14,6 +14,19 @@ import { LYING, screen, UPRIGHT } from '../testing/screen';
 
 // The real key file is not in Git, so the tests must not need it.
 jest.mock('../mapbox-key', () => ({ MAPBOX_KEY: 'pk.test' }), { virtual: true });
+jest.mock('../supabase-key', () => ({ SUPABASE_URL: 'https://test.supabase.co', SUPABASE_KEY: 'sb_publishable_test' }), { virtual: true });
+jest.mock('expo-secure-store', () => ({}));
+/** A pretend server for accounts. It knows every address except nobody@example.com, and the code is always 482913. */
+jest.mock('@supabase/supabase-js', () => {
+  const user = { id: 'u1', email: 'olena@example.com' };
+  const refuse = (code: string, status = 422) => ({ data: { user: null, session: null }, error: { code, status } });
+  const auth = {
+    signInWithOtp: jest.fn(async ({ email, options }: { email: string; options: { shouldCreateUser: boolean } }) => (email !== 'nobody@example.com' || options.shouldCreateUser ? { data: {}, error: null } : refuse('otp_disabled'))),
+    verifyOtp: jest.fn(async ({ email, token }: { email: string; token: string }) => (token === '482913' ? { data: { user: { ...user, email } }, error: null } : refuse('otp_expired', 403))),
+    getSession: jest.fn(async (): Promise<object> => ({ data: { session: { user } }, error: null })),
+  };
+  return { auth, createClient: () => ({ auth }) };
+});
 jest.mock('@rnmapbox/maps', () => ({
   __esModule: true,
   default: { setAccessToken: jest.fn(), setTelemetryEnabled: jest.fn() },
@@ -59,7 +72,7 @@ jest.useFakeTimers();
 const wait = () => act(() => jest.advanceTimersByTimeAsync(5000));
 
 const open = async (settings: Parameters<typeof saveSettings>[0]) => {
-  saveSettings({ firstLaunchDone: true, firstLaunch: [], firstPhotos: 'done', answers: {}, examplePhotos: false, showPhonePhotos: true, testOptions: false, testDots: false, testMemories: false, ...settings });
+  saveSettings({ account: { id: 'u1', email: 'olena@example.com' }, firstLaunchDone: true, firstLaunch: [], firstPhotos: 'done', answers: {}, examplePhotos: false, showPhonePhotos: true, testOptions: false, testDots: false, testMemories: false, ...settings });
   act(() => { app = renderer.create(<App />); });
   await wait();
 };
@@ -1600,5 +1613,161 @@ describe('a phone on its side', () => {
     tap('Continue', 'Example photo 1', 'Keep this one', 'Continue', 'Last year', 'Continue', 'Continue');
     await wait();
     expect(getSettings()).toMatchObject({ firstLaunchDone: true, answers: { miss: 'beach', who: 'family', keep: 0, older: 'year' } });
+  });
+});
+
+describe('the account', () => {
+  const server: Record<'signInWithOtp' | 'verifyOtp' | 'getSession', jest.Mock> = require('@supabase/supabase-js').auth;
+  const field = (name: string) => app.root.findAll(item => typeof item.props.onChangeText === 'function' && item.props.accessibilityLabel === name).pop()!;
+  const type = async (name: string, typed: string) => {
+    act(() => { field(name).props.onChangeText(typed); });
+    await act(() => jest.advanceTimersByTimeAsync(100));
+  };
+  const press = async (name: string) => {
+    act(() => { button(name).props.onPress(); });
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+  };
+  // Each test has its own address, because the app does not send two codes to one address within a minute.
+  beforeEach(() => { server.signInWithOtp.mockClear(); });
+
+  test('a new user creates it after the onboarding, and then gives photo access', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Get started', 'Skip');
+    expect(titles().pop()).toBe('Create an account');
+    expect(button('Send code').props.disabled).toBe(true);
+    await type('Email', ' New@Example.com ');
+    await press('Send code');
+    expect(server.signInWithOtp).toHaveBeenCalledWith({ email: 'new@example.com', options: { shouldCreateUser: true } });
+    expect(titles().pop()).toBe('Check your email');
+    expect(page()).toContain('We sent a 6-digit code to\nnew@example.com');
+    // The sixth digit is enough.
+    await type('6-digit code', '482 913');
+    expect(titles().pop()).toBe('Put your photos on the globe');
+    expect(getSettings().account).toEqual({ id: 'u1', email: 'new@example.com' });
+    // Nothing leads back to the login.
+    expect(() => button('Back')).toThrow();
+    tap('Continue');
+    await wait();
+    expect(titles()[0]).toBe('Afterglobe');
+  });
+
+  test('the last step of the onboarding leads to it', async () => {
+    await open({ account: null, firstLaunchDone: false, firstLaunch: [{ name: 'Welcome' }, { name: 'Onboarding', params: { step: 8 } }] });
+    tap('Last year', 'Create account');
+    expect(titles().pop()).toBe('Create an account');
+  });
+
+  test('Log in skips the onboarding, and does not make an account for an unknown address', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Log in');
+    expect(titles().pop()).toBe('Log in');
+    await type('Email', 'olena');
+    await press('Send code');
+    expect(page()).toContain('Check the email address.');
+    expect(server.signInWithOtp).not.toHaveBeenCalled();
+    await type('Email', 'nobody@example.com');
+    await press('Send code');
+    expect(page()).toContain('There is no account with this email.');
+    // What the user typed stays.
+    await press('New here? Create an account');
+    expect(titles().pop()).toBe('Create an account');
+    expect(field('Email').props.value).toBe('nobody@example.com');
+    await press('Already have an account? Log in');
+    await type('Email', 'known@example.com');
+    await press('Send code');
+    await type('6-digit code', '482913');
+    expect(titles().pop()).toBe('Put your photos on the globe');
+  });
+
+  test('a wrong code, and a new one after a minute', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Log in');
+    await type('Email', 'wrong@example.com');
+    await press('Send code');
+    await type('6-digit code', '111111');
+    expect(page()).toContain('This code is wrong or too old.');
+    expect(field('6-digit code').props.value).toBe('');
+    expect(() => button('Send a new code')).toThrow();
+    // Going back and coming again does not send a second email.
+    await press('Back');
+    await press('Send code');
+    expect(titles().pop()).toBe('Check your email');
+    expect(server.signInWithOtp).toHaveBeenCalledTimes(1);
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    await press('Send a new code');
+    expect(server.signInWithOtp).toHaveBeenCalledTimes(2);
+    expect(page()).toContain('We sent a new code.');
+    expect(page()).toContain('Send a new code in 0:5');
+  });
+
+  test('without internet the user can try again with the same code', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Log in');
+    await type('Email', 'offline@example.com');
+    server.signInWithOtp.mockResolvedValueOnce({ data: null, error: { status: 0 } });
+    await press('Send code');
+    expect(page()).toContain('There is no connection.');
+    await press('Send code');
+    server.verifyOtp.mockResolvedValueOnce({ data: null, error: { status: 0 } });
+    await type('6-digit code', '482913');
+    expect(page()).toContain('There is no connection.');
+    expect(field('6-digit code').props.value).toBe('482913');
+    await press('Confirm');
+    expect(titles().pop()).toBe('Put your photos on the globe');
+  });
+
+  test('an unknown mistake is not called a missing connection', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Log in');
+    await type('Email', 'mistake@example.com');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    server.signInWithOtp.mockResolvedValueOnce({ data: null, error: { message: 'Property does not exist' } });
+    await press('Send code');
+    expect(page()).toContain('Something went wrong.');
+    warn.mockRestore();
+  });
+
+  test('the phone closes the app while the user looks for the code', async () => {
+    await open({ account: null, firstLaunchDone: false });
+    tap('Log in');
+    await type('Email', 'closed@example.com');
+    await press('Send code');
+    const { firstLaunch } = getSettings();
+    act(() => app.unmount());
+    await open({ account: null, firstLaunchDone: false, firstLaunch });
+    expect(titles().pop()).toBe('Check your email');
+    await type('6-digit code', '482913');
+    expect(titles().pop()).toBe('Put your photos on the globe');
+  });
+
+  test('someone who used the app before there were accounts logs in once, and goes to the globe', async () => {
+    await open({ account: null });
+    expect(titles().pop()).toBe('Log in');
+    expect(() => button('Back')).toThrow();
+    await press('New here? Create an account');
+    await type('Email', 'before@example.com');
+    await press('Send code');
+    await type('6-digit code', '482913');
+    await wait();
+    expect(titles()[0]).toBe('Afterglobe');
+    expect(getSettings()).toMatchObject({ firstLaunchDone: true, firstLaunch: [] });
+    tap('Profile', 'Settings');
+    expect(page()).toContain('before@example.com');
+  });
+
+  test('the user stays logged in, also without internet, until the login has ended', async () => {
+    server.getSession.mockResolvedValueOnce({ data: { session: null }, error: { status: 0 } });
+    await open({});
+    expect(titles()[0]).toBe('Afterglobe');
+    act(() => app.unmount());
+    server.getSession.mockRejectedValueOnce(new Error('The safe storage is locked'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await open({});
+    expect(titles()[0]).toBe('Afterglobe');
+    warn.mockRestore();
+    act(() => app.unmount());
+    server.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    await open({});
+    expect(titles().pop()).toBe('Log in');
   });
 });

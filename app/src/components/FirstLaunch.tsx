@@ -23,10 +23,10 @@ function Picture({ children }: { children: ReactNode }) {
   );
 }
 
-type PictureProps = { picture: ReactNode; header?: ReactNode; /** Just above the title, or on the picture on a phone on its side. */ above?: ReactNode; title: string; body: string; button: string; onPress: () => void; /** Between the text and the button. */ gap?: number; /** The picture brings its own shade behind the text. */ shaded?: boolean };
+type PictureProps = { picture: ReactNode; header?: ReactNode; /** Just above the title, or on the picture on a phone on its side. */ above?: ReactNode; title: string; body: string; button: string; onPress: () => void; /** A quieter button below the first one. */ second?: { title: string; onPress: () => void }; /** Between the text and the button. */ gap?: number; /** The picture brings its own shade behind the text. */ shaded?: boolean };
 
 /** A picture over the whole screen, with a title, a text and a button at the bottom. On a phone on its side they are next to each other. */
-export function PicturePage({ picture, header, above, title, body, button, onPress, gap = 44, shaded }: PictureProps) {
+export function PicturePage({ picture, header, above, title, body, button, onPress, second, gap = 44, shaded }: PictureProps) {
   const { insets, height, padding } = useRoom(margin.firstLaunch);
   const { width, sideways } = usePictureRoom();
   const top = insets.top + TOP + TOUCH;
@@ -46,6 +46,7 @@ export function PicturePage({ picture, header, above, title, body, button, onPre
         <View style={[styles.beside, { marginTop: top, marginLeft: width, paddingRight: padding.paddingRight, paddingBottom: insets.bottom + 20 }]}>
           <ScrollView alwaysBounceVertical={false} style={styles.shrink}>{words}</ScrollView>
           <Button title={button} onPress={onPress} style={{ marginTop: Math.min(gap, height < 380 ? 16 : 28) }} />
+          {second && <Button kind="quiet" {...second} style={styles.second} />}
         </View>
       ) : (
         <ScrollView alwaysBounceVertical={false} style={{ marginTop: top }} contentContainerStyle={[styles.picture, padding, { paddingBottom: insets.bottom + 20 }]}>
@@ -54,6 +55,7 @@ export function PicturePage({ picture, header, above, title, body, button, onPre
             {above}
             {words}
             <Button title={button} onPress={onPress} style={{ marginTop: gap }} />
+            {second && <Button kind="quiet" {...second} style={styles.second} />}
           </View>
         </ScrollView>
       )}
@@ -162,6 +164,7 @@ const styles = StyleSheet.create({
   // Starts above the title and goes past the end of the screen.
   fade: { top: -52, bottom: -120, left: -margin.firstLaunch, right: -margin.firstLaunch },
   body: { marginTop: 8 },
+  second: { marginTop: 12 },
   question: { flexGrow: 1, paddingTop: 20, paddingBottom: 16 },
   footer: { paddingTop: 8 },
   header: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 16 },
