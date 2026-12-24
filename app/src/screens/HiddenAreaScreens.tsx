@@ -128,6 +128,7 @@ export function HiddenAreaScreen({ navigation, route }: NativeStackScreenProps<R
         </PlacePicker>
         {!searching && (
           <UnderMap
+            panel={panel}
             buttons={
               <SideBySide>
                 {area && <Button danger kind="quiet" title={say.remove} onPress={() => navigation.navigate('RemoveArea', { id: area.id })} style={styles.half} />}

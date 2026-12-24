@@ -7,7 +7,8 @@ import { removeArea, saveArea } from '../src/data/placing';
 import type { TestPhone } from '../testing/phone';
 import { formatMonths, lastSummer } from '../src/data/dates';
 import { text } from '../src/text';
-import { colors } from '../src/theme/theme';
+import { colors, TOUCH } from '../src/theme/theme';
+import { Fade } from '../src/components/Fade';
 import { map } from '../testing/map';
 import { LYING, screen, UPRIGHT } from '../testing/screen';
 
@@ -1381,7 +1382,27 @@ describe('a phone on its side', () => {
     turn(LYING);
     expect(app.root.findAll(item => (item.type as unknown) === 'MapView').pop()).toBe(mapBefore);
     expect(titles()).toContain('Paris');
+    // The search is in the row of the X, above the photo in the middle of the map.
+    const search = app.root.find(item => (item.type as unknown) === 'TextInput');
+    let bar: ReactTestInstance = search;
+    while (styleOf(bar)?.position !== 'absolute') bar = bar.parent!;
+    const { top, left, maxWidth } = styleOf(bar) as { top: number; left: number; maxWidth: number };
+    expect(top + TOUCH).toBeLessThan(LYING.frame.height / 2 - 80);
+    expect(left).toBeGreaterThan(LYING.insets.left + TOUCH);
+    // The map is wider than the words next to it.
+    expect(left + maxWidth).toBeLessThan(LYING.frame.width / 2);
     tap('Place here');
+  });
+
+  test('the globe has a shade behind the title only when the phone is upright', async () => {
+    await open({ examplePhotos: true });
+    const shades = () => app.root.findAllByType(Fade).length;
+    const upright = shades();
+    turn(LYING);
+    // Also the shade behind the tab bar goes away.
+    expect(shades()).toBe(upright - 2);
+    turn(UPRIGHT);
+    expect(shades()).toBe(upright);
   });
 
   test('the first launch works, and turning keeps the answers', async () => {

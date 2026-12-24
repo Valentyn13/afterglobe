@@ -8,11 +8,12 @@ import { useSettings } from '../data/settings';
 import { FLIGHT, Nudge } from '../globe/Globe';
 import { LOOKS } from '../globe/looks';
 import { text } from '../text';
-import { colors, margin, radius } from '../theme/theme';
+import { colors, margin, radius, TOUCH } from '../theme/theme';
 import { Field, type TypeIn } from './Field';
 import { Notice } from './Messages';
 import { Press } from './Press';
 import { RoundButton } from './RoundButton';
+import { TOP } from './Screen';
 import { Txt } from './Txt';
 import { useBack } from './useBack';
 import { useRoom } from './useRoom';
@@ -24,10 +25,10 @@ const TOWN = 11;
 /** The map stands still when it has not moved for this long. */
 const STOPPED = 200;
 
-/** A phone on its side has the map at the left, and what belongs to it at the right. */
-export function useBesideMap() {
+/** A phone on its side has the map at the left, and what belongs to it at the right: `share` of the width, but not more than `most`. */
+export function useBesideMap(share = 0.45, most = 340) {
   const { width, insets, sideways } = useRoom();
-  return { sideways, layout: sideways ? styles.halves : styles.stack, panel: insets.right + Math.min(340, (width - insets.left - insets.right) * 0.45) };
+  return { sideways, layout: sideways ? styles.halves : styles.stack, panel: insets.right + Math.min(most, Math.max(240, (width - insets.left - insets.right) * share)) };
 }
 
 export type Picker = { goTo: (place: Place, zoom: number) => void };
@@ -45,18 +46,21 @@ type Props = {
   still?: boolean;
   /** The header stands over this much of the map. */
   top?: number;
+  /** On a phone on its side, the search stands in the row of the back button, so it does not cover what is in the middle. */
+  searchInHeader?: boolean;
   /** Stands in the middle of the map. */
   children: ReactNode;
 };
 
 /** The user moves the map under something that stays in the middle, or looks for a town by its name. */
-export function PlacePicker({ ref, start, onPlace, onView, searching, onSearching, still, top = 0, children }: Props) {
+export function PlacePicker({ ref, start, onPlace, onView, searching, onSearching, still, top = 0, searchInHeader, children }: Props) {
   const offline = useOffline();
   const { look } = useSettings();
   const camera = useRef<Camera>(null);
   const { insets, sideways, sides } = useRoom();
   // Next to the map is something else, not the side of the phone.
   const over = { left: sides.left, right: sideways && !searching ? margin.screen : sides.right };
+  const inHeader = !!searchInHeader && sideways && !searching;
   // An iPhone adds this by itself.
   const logo = Platform.OS === 'ios' ? margin.screen : margin.screen + insets.left;
   const moved = useRef(false);
@@ -103,16 +107,15 @@ export function PlacePicker({ ref, start, onPlace, onView, searching, onSearchin
       </View>
       {Platform.OS === 'ios' && !loaded && <Nudge />}
       <View pointerEvents="none" style={styles.middle}>{children}</View>
-      {!still && <TownSearch top={top} sides={over} open={searching} onOpen={onSearching} onFound={town => { goTo(town, TOWN); }} />}
-      {offline && !searching && !still && <View style={[styles.notice, over, { top: top + 68 }]}><Notice icon="noInternet" {...text.noInternet} /></View>}
+      {!still && <TownSearch top={inHeader ? insets.top + TOP : top + 10} short={inHeader} sides={inHeader ? { ...over, left: over.left + TOUCH + 12 } : over} open={searching} onOpen={onSearching} onFound={town => { goTo(town, TOWN); }} />}
+      {offline && !searching && !still && <View style={[styles.notice, over, { top: top + (inHeader ? 10 : 68) }]}><Notice icon="noInternet" {...text.noInternet} /></View>}
     </View>
   );
 }
 
 /** What stands under the map, or at its right. Large text scrolls, but the map keeps its place and the buttons stay on the screen. */
-export function UnderMap({ children, buttons, top = 0 }: { children: ReactNode; buttons?: ReactNode; /** On a phone on its side, the header stands over this much of it. */ top?: number }) {
-  const { insets, height, padding } = useRoom();
-  const { sideways, panel } = useBesideMap();
+export function UnderMap({ children, buttons, panel, top = 0 }: { children: ReactNode; buttons?: ReactNode; /** Its width at the right. See useBesideMap. */ panel: number; /** On a phone on its side, the header stands over this much of it. */ top?: number }) {
+  const { insets, height, padding, sideways } = useRoom();
   const end = { paddingBottom: insets.bottom + 16 };
   const parts = [styles.parts, padding, sideways && styles.partsSideways];
   return (
@@ -124,7 +127,7 @@ export function UnderMap({ children, buttons, top = 0 }: { children: ReactNode; 
 }
 
 /** It looks only in the app's own list. */
-function TownSearch({ top, sides, open, onOpen, onFound }: { top: number; sides: { left: number; right: number }; open: boolean; onOpen: (open: boolean) => void; onFound: (town: FoundTown) => void }) {
+function TownSearch({ top, short, sides, open, onOpen, onFound }: { top: number; short: boolean; sides: { left: number; right: number }; open: boolean; onOpen: (open: boolean) => void; onFound: (town: FoundTown) => void }) {
   const [typed, setTyped] = useState('');
   const field = useRef<TypeIn>(null);
   const towns = useMemo(() => findTowns(typed), [typed]);
@@ -136,7 +139,7 @@ function TownSearch({ top, sides, open, onOpen, onFound }: { top: number; sides:
   }, [onOpen]);
   useBack(open, close);
   return (
-    <View pointerEvents="box-none" style={[styles.search, sides, { top: top + 10 }, open && [styles.searching, { paddingTop: top + 10, paddingLeft: sides.left, paddingRight: sides.right }]]}>
+    <View pointerEvents="box-none" style={[styles.search, sides, { top }, short && styles.short, open && [styles.searching, { paddingTop: top, paddingLeft: sides.left, paddingRight: sides.right }]]}>
       <Field
         ref={field}
         icon="search"
@@ -149,7 +152,7 @@ function TownSearch({ top, sides, open, onOpen, onFound }: { top: number; sides:
         autoComplete="off"
         spellCheck={false}
         returnKeyType="search"
-        style={styles.field}>
+        style={[styles.field, short && styles.shortField]}>
         {open && <RoundButton icon="close" label={words.closeSearch} onPress={close} />}
       </Field>
       {open && (
@@ -189,6 +192,8 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   middle: { position: 'absolute', left: '50%', top: '50%', width: 0, height: 0, alignItems: 'center', justifyContent: 'center' },
   search: { position: 'absolute' },
+  short: { maxWidth: 260 },
+  shortField: { minHeight: TOUCH },
   // Over the dark map, the field needs an edge.
   field: { borderWidth: 1, borderColor: colors.glassEdge },
   searching: { top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.surface },

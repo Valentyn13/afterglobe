@@ -39,7 +39,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
   const picker = useRef<Picker>(null);
   const headerSpace = useHeaderSpace();
   const { insets } = useRoom();
-  const { sideways, layout, panel } = useBesideMap();
+  const { sideways, layout, panel } = useBesideMap(0.36, 280);
   const [first] = useState<Item | undefined>(items[0]);
   const placing = first?.lat == null;
   const suggestions = useMemo(() => (placing ? suggest(items, dots) : []), [placing, items, dots]);
@@ -101,6 +101,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
       <PlacePicker
         ref={picker}
         top={top}
+        searchInHeader
         start={start}
         searching={searching}
         onSearching={setSearching}
@@ -118,9 +119,10 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
         </View>
       </PlacePicker>
       {searching ? null : done ? (
-        <UnderMap top={top}><AfterPlacing done={done} /></UnderMap>
+        <UnderMap panel={panel} top={top}><AfterPlacing done={done} /></UnderMap>
       ) : (
         <UnderMap
+          panel={panel}
           top={top}
           buttons={
             <>
@@ -146,7 +148,7 @@ export function PlaceOnMapScreen({ navigation, route }: NativeStackScreenProps<R
           )}
         </UnderMap>
       )}
-      {!onlySearch && <Header over title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} right={sideways ? panel : 0} />}
+      {!onlySearch && <Header over title={words.title[placing ? 'place' : 'move']} onBack={navigation.goBack} cancel={done ? 'close' : true} panel={sideways ? panel : 0} />}
     </View>
   );
 }

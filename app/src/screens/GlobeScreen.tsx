@@ -60,15 +60,15 @@ export function GlobeScreen() {
         <Globe bottom={bottom + controls + 10} sides={marks} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={open} onBlank={leave} />
       )}
       <Landing />
-      {/* The names on the map must not mix with the title. */}
-      <Fade stops={look === 'color' ? [[0, 0.94], [0.65, 0.84], [1, 0]] : [[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + (sideways ? 66 : 90) }]} />
+      {/* The names on the map must not mix with the title. On its side, the phone shows the globe without a shade. */}
+      {!sideways && <Fade stops={look === 'color' ? [[0, 0.7], [0.6, 0.5], [1, 0]] : [[0, 0.5], [0.6, 0.3], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 64 }]} />}
       <View pointerEvents="box-none" style={[styles.top, sides, { top: insets.top + TOP }]}>
         {/* The design shows only the progress while the first photos appear. */}
         {!(rule && placing) && (
           <View pointerEvents="box-none" style={styles.header}>
             <View pointerEvents="none" style={styles.names}>
-              <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
-              <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+              <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6} style={styles.overMap}>{text.appName}</Txt>
+              <Txt kind="footnote" color={sideways || look === 'color' ? 'textPrimary' : 'textSecondary'} maxFontSizeMultiplier={1.8} style={styles.overMap}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
             </View>
             {library.unplaced.length > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced.length)} count={library.unplaced.length} onPress={() => navigate('Unplaced')} />}
           </View>
@@ -183,6 +183,8 @@ const styles = StyleSheet.create({
   notices: { maxWidth: WIDEST, gap: 12 },
   header: { minHeight: TOUCH, paddingLeft: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   names: { flex: 1, marginTop: -2 },
+  // Only around the letters, like the names on the map itself.
+  overMap: { textShadowColor: 'rgba(0, 0, 0, 0.8)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },
   controls: { position: 'absolute' },
   all: { gap: 12 },
   // Next to each other. On a small phone the card goes below the buttons.

@@ -68,26 +68,34 @@ export function TabTitle({ title, subtitle }: { title: string; subtitle?: string
 
 type PushedProps = { title: string; onBack: () => void; children?: ReactNode; /** The screen is inside a tab, so the tab bar covers its end. */ overTabBar?: boolean; footer?: ReactNode };
 
-type HeaderProps = { title: string; onBack: () => void; /** The button leaves a mode, not the screen. "close" when there is nothing left to cancel. */ cancel?: boolean | 'close'; end?: ReactNode; /** The content runs behind it. See useHeaderSpace. */ over?: boolean; /** Something else stands in this much of the screen, next to it. */ right?: number };
+type HeaderProps = { title: string; onBack: () => void; /** The button leaves a mode, not the screen. "close" when there is nothing left to cancel. */ cancel?: boolean | 'close'; end?: ReactNode; /** The content runs behind it. See useHeaderSpace. */ over?: boolean; /** Next to a map on a phone on its side: the title stands over the panel at the right, which is this wide. */ panel?: number };
 
 /** A back button, a small title in the middle, and room for one more button. */
-export function Header({ title, onBack, cancel, end, over, right = 0 }: HeaderProps) {
+export function Header({ title, onBack, cancel, end, over, panel = 0 }: HeaderProps) {
   const space = useHeaderSpace();
   const { insets, padding } = useRoom();
   // With large text, a button that fits matters more than a title that is exactly in the middle.
   const side = [styles.headerSide, useWindowDimensions().fontScale > 1.2 && styles.headerFits];
-  const bar = (
-    <View pointerEvents="box-none" style={[styles.header, padding, { marginTop: insets.top + TOP }, right > 0 && { paddingRight: margin.screen }]}>
-      <View style={side}>
-        <RoundButton icon={cancel ? 'close' : 'back'} label={cancel === 'close' ? text.close : cancel ? text.cancel : text.back} onPress={onBack} />
+  const button = <RoundButton icon={cancel ? 'close' : 'back'} label={cancel === 'close' ? text.close : cancel ? text.cancel : text.back} onPress={onBack} />;
+  const name = <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.headerTitle}>{title}</Txt>;
+  if (panel) {
+    return (
+      <View pointerEvents="box-none" style={[styles.over, styles.header, styles.apart, padding, { marginTop: insets.top + TOP }]}>
+        {button}
+        <View style={[styles.atPanel, { width: panel - padding.paddingRight - margin.screen }]}>{name}</View>
       </View>
-      <Txt accessibilityRole="header" kind="headline" maxFontSizeMultiplier={1.6} numberOfLines={1} style={styles.headerTitle}>{title}</Txt>
+    );
+  }
+  const bar = (
+    <View pointerEvents="box-none" style={[styles.header, padding, { marginTop: insets.top + TOP }]}>
+      <View style={side}>{button}</View>
+      {name}
       <View style={[side, styles.headerEnd]}>{end}</View>
     </View>
   );
   if (!over) return bar;
   return (
-    <View pointerEvents="box-none" style={[styles.over, { right }]}>
+    <View pointerEvents="box-none" style={styles.over}>
       <Fade stops={[[0, 0.96], [0.72, 0.86], [1, 0]]} style={[styles.topShade, { height: space + 22 }]} />
       {bar}
     </View>
@@ -115,6 +123,8 @@ const styles = StyleSheet.create({
   tab: { flexGrow: 1 },
   subtitle: { marginTop: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOUCH },
+  apart: { justifyContent: 'space-between' },
+  atPanel: { alignItems: 'flex-start' },
   headerTitle: { flexShrink: 1, textAlign: 'center' },
   // The same on both sides, so the title is in the middle.
   headerSide: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: TOUCH, alignItems: 'flex-start' },
