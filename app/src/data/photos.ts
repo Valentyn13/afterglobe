@@ -37,8 +37,10 @@ const permission = async (ask: typeof getPermissionsAsync) => {
 
 /** Asks only when access is missing. With selected photos, Android would open its picker again. */
 export async function askForPhotos() {
-  const { access } = await permission(getPermissionsAsync);
-  if (access === 'none') await permission(requestPermissionsAsync);
+  let { access } = await permission(getPermissionsAsync);
+  if (access === 'none') ({ access } = await permission(requestPermissionsAsync));
+  // The globe opens next, and must not wait to know what to show.
+  photoStatus.set({ access });
 }
 
 /** With selected photos: the phone's own list, to select more. */
@@ -168,6 +170,14 @@ const saveMarker = (txn: SQLiteDatabase, marker: string | null, access: Access, 
   txn.runAsync('UPDATE library SET marker = ?, checked_at = ?, access = ?, places = ?', marker, Date.now(), access, Number(places));
 
 // ---------------------------------------------------------------- Older periods
+
+/** Test option: the next check is like the first one ever. Kept memories stay. */
+export const forgetPhotos = () =>
+  inTurn(async () => {
+    await write(txn => txn.execAsync('DELETE FROM items WHERE id NOT IN (SELECT item_id FROM kept); DELETE FROM periods; DELETE FROM library'));
+    photoStatus.set({ checked: false });
+    changed();
+  });
 
 let readingPeriod: { id: number; scan: number; stopped: boolean } | null = null;
 

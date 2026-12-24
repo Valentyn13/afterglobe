@@ -17,17 +17,23 @@ import { useLibrary, type Library } from '../data/library';
 import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
 import { AddedNotice } from '../globe/AddedNotice';
+import { addOffered, closeRule, OfferSheet, RuleSheet, useFirstPhotos } from '../globe/FirstPhotos';
 import { Globe } from '../globe/Globe';
 import { globeView } from '../globe/view';
+import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, margin, radius, TOUCH } from '../theme/theme';
 
 const words = text.globe;
+/** Between the first message and the edges of the screen. */
+const EDGE = 8;
 const warn = (error: unknown) => console.warn(error);
 
 export function GlobeScreen() {
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace() - 10;
+  const { rule } = useFirstPhotos();
+  const aboveTabs = useTabBarSpace() - 10;
+  const bottom = rule ? EDGE : aboveTabs;
   const { navigate } = useNavigation();
   const { showPhonePhotos } = useSettings();
   const library = useLibrary();
@@ -36,30 +42,38 @@ export function GlobeScreen() {
   const { isConnected, isInternetReachable } = useNetworkState();
   const offline = isConnected === false || isInternetReachable === false;
   const [controls, setControls] = useState(TOUCH);
+  const open = (place: RootParams['Place']) => {
+    // The user does what the message says, so it is not needed any more.
+    if (rule) closeRule();
+    navigate('Place', place);
+  };
   const leave = useCallback(() => navigate('GlobeRest'), [navigate]);
   return (
     <View style={styles.screen}>
       {/* Reading the database takes a moment, and only then it is known where the globe opens. */}
       {library.version >= 0 && (
-        <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={place => navigate('Place', place)} onBlank={leave} />
+        <Globe bottom={bottom + controls + 10} dots={library.dots} phonePhotos={showPhonePhotos} offline={offline} onOpen={open} onBlank={leave} />
       )}
       {/* The names on the map must not mix with the title. */}
       <Fade stops={[[0, 0.85], [0.6, 0.6], [1, 0]]} style={[styles.shade, { height: insets.top + TOP + 90 }]} />
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + TOP }]}>
-        <View pointerEvents="box-none" style={styles.header}>
-          <View pointerEvents="none" style={styles.names}>
-            <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
-            <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+        {/* The design shows only the progress while the first photos appear. */}
+        {!(rule && placing) && (
+          <View pointerEvents="box-none" style={styles.header}>
+            <View pointerEvents="none" style={styles.names}>
+              <Txt accessibilityRole="header" kind="appName" maxFontSizeMultiplier={1.6}>{text.appName}</Txt>
+              <Txt kind="footnote" color="textSecondary" maxFontSizeMultiplier={1.8}>{text.keptIn(library.keptPhotos + library.keptVideos, library.places.length)}</Txt>
+            </View>
+            {library.unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced)} count={library.unplaced} onPress={() => navigate('Unplaced')} />}
           </View>
-          {library.unplaced > 0 && <RoundButton glass icon="unplaced" label={words.unplaced(library.unplaced)} count={library.unplaced} onPress={() => navigate('Unplaced')} />}
-        </View>
+        )}
         {offline && <Notice icon="noInternet" {...text.noInternet} />}
         {failed && <Notice kind="error" {...words.mapFailed} />}
         {placing && reading && <ProgressNotice title={words.placing} {...reading} />}
         <AddedNotice />
       </View>
-      <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }]}>
-        <Message library={library} otherwise={<Controls library={library} />} />
+      <View pointerEvents="box-none" onLayout={event => setControls(event.nativeEvent.layout.height)} style={[styles.controls, { bottom }, rule && styles.atEdge]}>
+        {rule ? <RuleSheet /> : <Message library={library} otherwise={<Controls library={library} />} />}
       </View>
     </View>
   );
@@ -69,7 +83,8 @@ export function GlobeScreen() {
 function Message({ library, otherwise }: { library: Library; otherwise: React.ReactElement }) {
   const { navigate } = useNavigation();
   const { access, placing, checked, version } = photoStatus.use();
-  const { examplePhotos, testDots, testMemories, selectedPhotosSeen } = useSettings();
+  const { examplePhotos, testDots, testMemories, selectedPhotosSeen, firstPhotos } = useSettings();
+  const { offer } = useFirstPhotos();
   const { dots, unplaced, periods } = library;
   // The library follows photoStatus a moment later. Before that, it is too early to say that nothing was found.
   if (examplePhotos || testDots || testMemories || !checked || placing || library.version !== version) return otherwise;
@@ -87,11 +102,13 @@ function Message({ library, otherwise }: { library: Library; otherwise: React.Re
     // The first period is the last 2 weeks and everything after it.
     return (
       <FloatingSheet icon="unplaced" title={text.noPlaces.title} body={text.noPlaces.body(unplaced, periods.length < 2, limited)}>
-        <Button {...more} />
+        {offer && <Button title={text.firstPhotos.addOffered[offer.period]} onPress={() => { addOffered(offer); }} />}
+        <Button {...more} kind={offer ? 'quiet' : undefined} />
         {unplaced > 0 && <Button kind="quiet" title={text.noPlaces.place(unplaced)} onPress={() => navigate('Unplaced')} />}
       </FloatingSheet>
     );
   }
+  if (offer && firstPhotos === 'offer') return <OfferSheet offer={offer} />;
   if (limited && !selectedPhotosSeen) {
     return (
       <FloatingSheet icon="images" title={text.someAccess.title(dots.length)} body={text.someAccess.body} onClose={() => saveSettings({ selectedPhotosSeen: true })}>
@@ -155,6 +172,7 @@ const styles = StyleSheet.create({
   header: { minHeight: TOUCH, paddingLeft: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   names: { flex: 1, marginTop: -2 },
   controls: { position: 'absolute', left: margin.screen, right: margin.screen, gap: 12 },
+  atEdge: { left: EDGE, right: EDGE },
   // With large text the last button moves to a second line.
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   newCard: {

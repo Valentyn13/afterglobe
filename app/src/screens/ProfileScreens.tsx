@@ -6,8 +6,8 @@ import { Card, Group, LimitBar, Row, SwitchRow } from '../components/Group';
 import { EmptyState } from '../components/Messages';
 import { PushedScreen, TabScreen } from '../components/Screen';
 import { Txt } from '../components/Txt';
-import { LIMITS, useLibrary } from '../data/library';
-import { changeAccess } from '../data/photos';
+import { LIMITS, refreshLibrary, useLibrary } from '../data/library';
+import { changeAccess, forgetPhotos } from '../data/photos';
 import { saveSettings, useSettings } from '../data/settings';
 import type { ProfileParams } from '../navigation/routes';
 import { text } from '../text';
@@ -46,14 +46,22 @@ export function ProfileScreen({ navigation }: Props<'Profile'>) {
   );
 }
 
+/** As on a new phone, except that kept memories stay and the phone does not ask for photo access twice. */
+async function firstLaunchAgain() {
+  await forgetPhotos();
+  await refreshLibrary();
+  saveSettings({ firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', answers: {}, selectedPhotosSeen: false, testDots: false, testMemories: false });
+}
+
 /** Made-up photos, to see how the globe feels when it is full. */
 function TestRows() {
   const { navigate } = useNavigation();
   const { testDots, testMemories } = useSettings();
   return (
-    <Group heading="Test options" note="The test photos are made up. While they are on, the globe hides your own photos. Nothing changes on your phone.">
+    <Group heading="Test options" note="The test photos are made up. While they are on, the globe hides your own photos. Nothing changes on your phone. The first launch starts with the last 2 weeks again, and your kept memories stay.">
       <SwitchRow title="20,000 test photos" on={testDots} onChange={on => saveSettings({ testDots: on })} />
       <SwitchRow title="500 test memories" on={testMemories} onChange={on => saveSettings({ testMemories: on })} />
+      <Row title="Show first launch again" onPress={() => { firstLaunchAgain().catch(console.warn); }} />
       <Row title="Globe log" onPress={() => navigate('GlobeLog')} />
       <Row title="Hide test options" onPress={() => saveSettings({ testOptions: false, testDots: false, testMemories: false })} />
     </Group>
@@ -68,7 +76,6 @@ function DevelopmentRows() {
       <SwitchRow title="Example photos" on={examplePhotos} onChange={on => saveSettings({ examplePhotos: on })} />
       <Row title="Photos in the database" onPress={() => navigate('PhotoCheck')} />
       <Row title="All shared parts" onPress={() => navigate('Parts')} />
-      <Row title="Show first launch again" onPress={() => saveSettings({ firstLaunchDone: false, answers: {} })} />
     </Group>
   );
 }

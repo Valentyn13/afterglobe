@@ -46,3 +46,30 @@ export function formatPeriod(from: number, until: number) {
   if (sameYear && month === last.getMonth()) return first.getDate() === last.getDate() ? day(first) : `${first.getDate()} to ${day(last)}`;
   return `${day(first)} to ${day(last)}`;
 }
+
+/** The calendar year before this one. */
+export const lastYear = (now = Date.now()) => {
+  const year = new Date(now).getFullYear();
+  return { from: dateOf(year - 1), until: dateOf(year) };
+};
+
+// Time zones south of the equator, by the last part of their name. Phones also use some older names, such as Enderbury.
+const SOUTH = new Set(
+  ('Luanda Bujumbura Gaborone Kinshasa Lubumbashi Brazzaville Nairobi Maseru Blantyre Maputo Windhoek Kigali Mbabane Dar_es_Salaam Johannesburg Lusaka Harare ' +
+    'Buenos_Aires Cordoba Rosario Salta Jujuy Tucuman Catamarca ComodRivadavia La_Rioja San_Juan Mendoza San_Luis Rio_Gallegos Ushuaia La_Paz Noronha Belem Fortaleza Recife Araguaina Maceio Bahia Sao_Paulo ' +
+    'Campo_Grande Cuiaba Santarem Porto_Velho Manaus Eirunepe Rio_Branco Porto_Acre Santiago Coyhaique Punta_Arenas Guayaquil Lima Asuncion Montevideo ' +
+    'Pago_Pago Rarotonga Easter Galapagos Fiji Kanton Enderbury Noumea Norfolk Nauru Niue Auckland Chatham Tahiti Marquesas Gambier Port_Moresby Bougainville Pitcairn Guadalcanal Fakaofo Tongatapu Funafuti Efate Wallis Apia ' +
+    'Cocos Christmas Chagos Comoro Antananarivo Mauritius Reunion Mahe Kerguelen Mayotte Stanley South_Georgia St_Helena Jakarta Pontianak Makassar Ujung_Pandang Jayapura Dili').split(' '),
+);
+const isSouth = (zone: string) => /^(Australia|Antarctica)\//.test(zone) || SOUTH.has(zone.split('/').pop()!);
+
+const zoneOfPhone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+
+/** The most recent summer where the user lives. The time zone tells which half of the Earth that is, so the app does not ask for the phone's location. */
+export function lastSummer(now = Date.now(), zone = zoneOfPhone()) {
+  const month = isSouth(zone) ? 11 : 5;
+  const of = (year: number) => ({ from: dateOf(year, month), until: dateOf(year, month + 3) });
+  const year = new Date(now).getFullYear();
+  // A summer that has only just begun is already on the globe, with the last 2 weeks.
+  return of(now - of(year).from > 14 * DAY ? year : year - 1);
+}

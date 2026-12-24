@@ -1,5 +1,5 @@
 import type { Dot } from '../src/data/library';
-import { dateOf, formatPeriod } from '../src/data/dates';
+import { dateOf, formatPeriod, lastSummer, lastYear } from '../src/data/dates';
 import { coverName, isWide, looksBlank, nearest, newest, toShape, townOf, type Tapped } from '../src/globe/groups';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -64,4 +64,24 @@ test.each([
   ['28 December 2024 to 3 January 2025', dateOf(2024, 11, 28), dateOf(2025, 0, 4)],
 ])('formats %s', (expected, from, until) => {
   expect(formatPeriod(from, until)).toBe(expected);
+});
+
+test('last year is the calendar year before this one', () => {
+  expect(formatPeriod(lastYear(dateOf(2027, 0, 1)).from, lastYear(dateOf(2027, 0, 1)).until)).toBe('2026');
+});
+
+test.each([
+  ['Europe/Kyiv', dateOf(2026, 11, 24), [2026, 5], [2026, 8]],
+  ['Europe/Kyiv', dateOf(2027, 3, 1), [2026, 5], [2026, 8]],
+  // This summer has just begun, and all of it is on the globe already.
+  ['Europe/Kyiv', dateOf(2026, 5, 10), [2025, 5], [2025, 8]],
+  ['Europe/Kyiv', dateOf(2026, 6, 1), [2026, 5], [2026, 8]],
+  ['Australia/Sydney', dateOf(2026, 11, 24), [2026, 11], [2027, 2]],
+  ['Australia/Sydney', dateOf(2026, 5, 24), [2025, 11], [2026, 2]],
+  // Android uses this older name.
+  ['America/Buenos_Aires', dateOf(2026, 1, 1), [2025, 11], [2026, 2]],
+  ['America/New_York', dateOf(2026, 1, 1), [2025, 5], [2025, 8]],
+  ['', dateOf(2026, 1, 1), [2025, 5], [2025, 8]],
+])('the last summer in %s', (zone, now, from, until) => {
+  expect(lastSummer(now, zone)).toEqual({ from: dateOf(from[0], from[1]), until: dateOf(until[0], until[1]) });
 });
