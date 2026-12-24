@@ -100,7 +100,14 @@ The app icon is temporary.
 
 ## The server
 
-The `supabase` folder at the top of the repository has the tables, the functions and the login settings. Its tests run in a small Postgres on your computer and send nothing to Supabase:
+The `supabase` folder at the top of the repository has the tables, the functions and the login settings. The files of kept memories are at Cloudflare R2, in a private bucket with the name `afterglobe`.
+
+A new Supabase project also needs, outside the repository:
+
+- The secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, under **Edge Functions**, **Secrets**.
+- Its own address, so the database can call the function that deletes files: `select vault.create_secret('https://your-project.supabase.co', 'project_url');`
+
+The tests run in a small Postgres on your computer and send nothing to Supabase:
 
 ```bash
 cd ../supabase/tests && npm install && npm test

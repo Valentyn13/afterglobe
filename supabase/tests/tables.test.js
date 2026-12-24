@@ -23,8 +23,17 @@ before(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user', true), '')::uuid $$;
     insert into auth.users values ('${ANNA}'), ('${BEN}'), ('${CARL}');
+    -- Pretend versions of what Supabase uses for passwords, calls and the clock.
+    create schema vault; create table vault.decrypted_secrets (name text, decrypted_secret text);
+    create function vault.create_secret(secret text, name text) returns void language sql as $$ insert into vault.decrypted_secrets values (name, secret) $$;
+    create schema net; create table net.calls (url text, headers jsonb);
+    create function net.http_post(url text, headers jsonb, timeout_milliseconds int) returns void language sql as $$ insert into net.calls values (url, headers) $$;
+    create schema cron; create table cron.jobs (name text, command text);
+    create function cron.schedule(name text, at text, command text) returns void language sql as $$ insert into cron.jobs values (name, command) $$;
   `);
-  for (const name of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(name, migrations), 'utf8'));
+  // The small Postgres does not have these two.
+  for (const name of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(name, migrations), 'utf8').replace(/^create extension .* (pg_net|pg_cron) .*$/gm, ''));
+  await db.exec(`insert into vault.decrypted_secrets values ('project_url', 'https://project.example')`);
 });
 
 /** Runs it as this user, or as `anon` or `service_role`. */
@@ -37,7 +46,7 @@ const as = (who, sql, values) =>
     return rows.length ? rows : affectedRows;
   });
 const add = (user, more = {}) => {
-  const row = { id: id(), user_id: user, fingerprint: String(++last).padStart(64, '0'), video: false, kept_at: '2026-12-24', width: 4, height: 3, seconds: 0, lat: 53.3, lng: -6.2, ...more };
+  const row = { id: id(), user_id: user, fingerprint: String(++last).padStart(64, '0'), video: false, kept_at: '2026-12-24', width: 4, height: 3, seconds: 0, lat: 53.3, lng: -6.2, type: more.video ? 'video/mp4' : 'image/heic', bytes: 3e6, small_bytes: 9e4, ...more };
   const names = Object.keys(row);
   return as('service_role', `insert into public.memories (${names}) values (${names.map((_, i) => `$${i + 1}`)}) returning id, file`, Object.values(row)).then(([added]) => added);
 };
@@ -126,7 +135,7 @@ test('a change has the time of the server', async () => {
 
 test('500 photos and 50 videos, waiting ones too, and removing one frees its place', async () => {
   const [user] = (await db.query('insert into auth.users values (gen_random_uuid()) returning id')).rows;
-  const many = (n, video) => as('service_role', `insert into public.memories (id, user_id, fingerprint, video, kept_at, width, height, seconds, lat, lng) select gen_random_uuid(), '${user.id}', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ${video}, now(), 1, 1, 1, 1, 1 from generate_series(1, ${n})`);
+  const many = (n, video) => as('service_role', `insert into public.memories (id, user_id, fingerprint, video, kept_at, width, height, seconds, lat, lng, type, bytes, small_bytes) select gen_random_uuid(), '${user.id}', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), ${video}, now(), 1, 1, 1, 1, 1, '${video ? 'video/mp4' : 'image/jpeg'}', 1, 1 from generate_series(1, ${n})`);
   // Also when many come at once.
   await assert.rejects(many(501, false), /memories_full/);
   await many(500, false);
@@ -163,4 +172,59 @@ test('a table that is added later is closed too', async () => {
   await db.exec('create table public.later (id int)');
   await assert.rejects(as('anon', 'select * from public.later'), DENIED);
   await assert.rejects(as(BEN, 'select * from public.later'), DENIED);
+});
+
+test('a photo is 100 MB at most, a video 200 MB, and only photos and videos are accepted', async () => {
+  await add(BEN, { bytes: 100e6 });
+  await add(BEN, { video: true, bytes: 200e6 });
+  for (const more of [{ bytes: 100e6 + 1 }, { video: true, bytes: 200e6 + 1 }, { bytes: 0 }, { small_bytes: 5e6 + 1 }]) await assert.rejects(add(BEN, more), /memories_big/);
+  for (const more of [{ type: 'text/html' }, { type: 'video/mp4' }, { video: true, type: 'image/jpeg' }]) await assert.rejects(add(BEN, more), /memories_type/);
+});
+
+test('only our functions can use the list of files to delete', async () => {
+  for (const who of ['anon', BEN]) {
+    for (const call of [`is_own_call('x')`, 'files_to_delete(1)', `files_deleted('{}')`]) await assert.rejects(as(who, `select public.${call}`), DENIED);
+  }
+  const { password } = await one(`select decrypted_secret password from vault.decrypted_secrets where name = 'own_calls'`);
+  const isOwn = async token => (await as('service_role', 'select public.is_own_call($1) as own', [token]))[0].own;
+  assert.deepEqual([await isOwn(password), await isOwn('x'), await isOwn(''), await isOwn(null)], [true, false, false, false]);
+});
+
+test('removing calls the function once, and the files are deleted again after 2 days', async () => {
+  const calls = async () => (await one('select count(*)::int from net.calls')).count;
+  const due = async () => (await db.query('select * from public.files_to_delete(100)')).rows.length;
+  const hourly = async () => db.exec((await one('select command from cron.jobs')).command);
+  await db.exec(`delete from public.memories where user_id = '${CARL}'; delete from private.files_to_delete; delete from net.calls`);
+  const files = [await add(CARL), await add(CARL)].map(({ file }) => file);
+  await as(CARL, 'delete from public.memories');
+  assert.equal(await calls(), 1);
+  assert.equal((await one('select url from net.calls')).url, 'https://project.example/functions/v1/delete-files');
+  assert.equal(await due(), 2);
+
+  await as('service_role', 'select public.files_deleted($1)', [files]);
+  assert.equal(await due(), 0);
+  await hourly();
+  assert.equal(await calls(), 1);
+
+  await db.exec(`update private.files_to_delete set added_at = now() - interval '3 days'`);
+  assert.equal(await due(), 2);
+  await hourly();
+  assert.equal(await calls(), 2);
+  await as('service_role', 'select public.files_deleted($1)', [files]);
+  assert.equal((await one('select count(*)::int from private.files_to_delete')).count, 0);
+});
+
+test('every hour, uploads that never finished lose their place', async () => {
+  const [old, recent, done] = [await add(CARL), await add(CARL), await add(CARL)];
+  await db.exec(`update public.memories set reserved_at = now() - interval '8 days' where id in ('${old.id}', '${done.id}'); update public.memories set uploaded_at = now() where id = '${done.id}'`);
+  await db.exec((await one('select command from cron.jobs')).command);
+  const left = (await as(CARL, 'select id from public.memories')).map(({ id: one }) => one);
+  assert.deepEqual(left.sort(), [recent.id, done.id].sort());
+});
+
+test('removing works also when the function cannot be called', async () => {
+  const { id: memory } = await add(CARL);
+  await db.exec('alter table net.calls rename to gone');
+  assert.equal(await as(CARL, 'delete from public.memories where id = $1', [memory]), 1);
+  await db.exec('alter table net.gone rename to calls');
 });
