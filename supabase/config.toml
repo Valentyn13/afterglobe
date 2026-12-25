@@ -14,3 +14,16 @@ content_path = "./supabase/templates/login-code.html"
 # Only a logged-in person can call it.
 [functions.delete-account]
 verify_jwt = true
+
+[functions.start-upload]
+verify_jwt = true
+
+[functions.finish-upload]
+verify_jwt = true
+
+[functions.open-files]
+verify_jwt = true
+
+# Our own database calls it, with a password of its own.
+[functions.delete-files]
+verify_jwt = false

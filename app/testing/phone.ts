@@ -1,6 +1,6 @@
 import type { Changes, LibraryItem, ScanResult } from '../modules/photo-index';
 
-type Photo = LibraryItem & { added: number; modified: number; trashed?: boolean };
+type Photo = LibraryItem & { added: number; modified: number; trashed?: boolean; copyOf?: string };
 type Batch = { scan: number; items: LibraryItem[]; done: number; total: number };
 
 /**
@@ -15,6 +15,12 @@ export class TestPhone {
   previews = new Set<string>();
   /** Temporary pictures, and how many bytes each one takes. */
   pictures = new Map<string, number>();
+  /** Files that are ready to upload. */
+  uploads = new Set<string>();
+  /** The storage on the internet. */
+  send: (link: string, file: string, from: number, bytes: number, type: string | null, mobile: boolean) => number | Promise<number> = () => 200;
+  /** Gets a file from the internet. It throws when that fails. */
+  receive: (link: string, mobile: boolean) => void | Promise<void> = () => {};
   /** No copy can be written, like on a full phone. */
   full = false;
   /** Runs after each batch, to take a photo or stop in the middle of a scan. */
@@ -28,7 +34,7 @@ export class TestPhone {
   private stopped = new Set<number>();
   private listeners = new Set<(batch: Batch) => void>();
 
-  add(takenAt: number, facts: Partial<LibraryItem> = {}) {
+  add(takenAt: number, facts: Partial<LibraryItem> & { /** The same file as this photo. */ copyOf?: string } = {}) {
     const id = `photo/${this.nextId++}`;
     this.count += 1;
     this.photos.push({ id, video: false, width: 4000, height: 3000, seconds: 0, bytes: 1_000_000 + this.nextId, takenAt, lat: 49.84, lng: 24.03, ...facts, added: this.count, modified: this.count });
@@ -62,7 +68,7 @@ export class TestPhone {
     if (this.access === 'none') throw new Error('The app read photos without access');
     return this.photos.filter(photo => !photo.trashed && (this.access === 'all' || this.selected.has(photo.id))).sort((a, b) => (b.takenAt ?? 0) - (a.takenAt ?? 0));
   };
-  private item = ({ added: _added, modified: _modified, trashed: _trashed, ...photo }: Photo): LibraryItem => (this.places ? photo : { ...photo, lat: undefined, lng: undefined });
+  private item = ({ added: _added, modified: _modified, trashed: _trashed, copyOf: _copyOf, ...photo }: Photo): LibraryItem => (this.places ? photo : { ...photo, lat: undefined, lng: undefined });
   private token = () => JSON.stringify({ version: this.version, count: this.count });
 
   /** Takes the place of the native module. */
@@ -131,6 +137,27 @@ export class TestPhone {
     deletePreview: async (name: string) => {
       this.previews.delete(name);
     },
+    receivePreview: async (link: string, mobile: boolean) => {
+      await this.receive(link, mobile);
+      const name = `from ${link.split('|')[0]}.jpg`;
+      this.previews.add(name);
+      return name;
+    },
+    accountPicture: async (memory: string, link: string | null, _size: number, mobile: boolean) => {
+      if (!link) return null;
+      await this.receive(link, mobile);
+      return `file:///cache/${memory}`;
+    },
+    prepareUpload: async (name: string, id: string, small: string) => {
+      const photo = this.photos.find(one => one.id === id);
+      if (!photo && !id.startsWith('file:')) throw new Error('This photo is gone');
+      this.uploads.add(name);
+      return { file: `file:///uploads/${name}?${id}`, fingerprint: `sha of ${photo?.copyOf ?? id}`, type: !photo ? 'image/jpeg' : photo.video ? 'video/mp4' : 'image/heic', bytes: photo?.bytes ?? 900, smallBytes: small.length };
+    },
+    clearUploads: async (except: string[]) => {
+      this.uploads.forEach(name => except.includes(name) || this.uploads.delete(name));
+    },
+    sendFile: async (link: string, file: string, from: number, bytes: number, type: string | null, mobile: boolean) => this.send(link, file, from, bytes, type, mobile),
   };
 
   permission = async () => ({ granted: this.access === 'all', canAskAgain: true, accessPrivileges: this.access });

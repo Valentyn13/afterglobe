@@ -18,7 +18,7 @@ const warn = (error: unknown) => console.warn(error);
 
 export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfileParams, 'Settings'>) {
   const root = useNavigation();
-  const { account, showPhonePhotos, testOptions } = useSettings();
+  const { account, autoUpload, uploadOnMobile, showPhonePhotos, testOptions } = useSettings();
   const { areas } = useLibrary();
   // It is checked again each time the user comes back to the app. See usePhotoChecks.
   const { access } = photoStatus.use();
@@ -34,6 +34,11 @@ export function SettingsScreen({ navigation }: NativeStackScreenProps<ProfilePar
         <Row title={words.access} value={access ? words.accessIs[access] : undefined} onPress={() => { changeAccess().catch(warn); }} />
         {access === 'limited' && <Row title={words.selectMore} onPress={() => { chooseMorePhotos().catch(warn); }} />}
         <Row title={text.addOlder} onPress={() => root.navigate('OlderPhotos')} />
+      </Group>
+      <Group heading={words.uploads} note={words.uploadsNote(autoUpload, uploadOnMobile)}>
+        <SwitchRow title={words.autoUpload} on={autoUpload} onChange={on => saveSettings({ autoUpload: on, uploadKeptUntil: 0 })} />
+        <SwitchRow title={words.mobileData} on={uploadOnMobile} onChange={on => saveSettings({ uploadOnMobile: on })} />
+        <Row title={words.videoQuality} value="1080p" />
       </Group>
       <Storage />
       <Group heading={words.about} note={testOptions ? words.testOptions : undefined}>

@@ -87,13 +87,28 @@ The app must not ask for the phone's own location. The map package adds that per
 | `src/components` | Parts that screens share: buttons, sheets, tab bar, photo tiles |
 | `src/navigation` | Which screens exist and how they open |
 | `src/globe` | The Mapbox globe: groups, pictures, movement, adding older photos, and the messages after the first launch |
-| `src/data` | Saved settings, the login, the database, finding photos on the phone, town names, and what the screens show |
+| `src/data` | Saved settings, the login, the database, uploading kept memories, trips and hidden areas and bringing them back from the account, finding photos on the phone, town names, and what the screens show |
 | `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
 | `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in Settings 7 times: 20,000 test photos, 500 test memories, the first launch again, and a log of how the globe started |
 | `assets` | Fonts, example photos, and the amber background of the counts on the globe |
 | `scripts` | Makes the list of towns from GeoNames |
-| `testing` | A pretend phone, map and database for the tests. The pretend server for the login is in `__tests__/App.test.tsx` |
-| `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library |
+| `testing` | A pretend phone, map, database and account for the tests. The pretend server for the login is in `__tests__/App.test.tsx` |
+| `modules/photo-index` | Our own Swift and Kotlin code that reads the photo library, and prepares, sends and receives the files of kept memories |
 
 The app icon is temporary.
+
+## The server
+
+The `supabase` folder at the top of the repository has the tables, the functions and the login settings. The files of kept memories are at Cloudflare R2, in a private bucket with the name `afterglobe`.
+
+A new Supabase project also needs, outside the repository:
+
+- The secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, under **Edge Functions**, **Secrets**.
+- Its own address, so the database can call the function that deletes files: `select vault.create_secret('https://your-project.supabase.co', 'project_url');`
+
+The tests run in a small Postgres on your computer and send nothing to Supabase:
+
+```bash
+cd ../supabase/tests && npm install && npm test
+```

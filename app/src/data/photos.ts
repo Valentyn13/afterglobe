@@ -5,6 +5,7 @@ import PhotoIndex, { type LibraryItem } from '../../modules/photo-index';
 import { areaAt, readAreas } from './areas';
 import { BY_HAND, database, PLACE, queue, write } from './database';
 import { DAY } from './dates';
+import { joinMemories } from './joining';
 import { createStore } from './store';
 import { townAt } from './towns';
 
@@ -362,6 +363,7 @@ async function merge(txn: SQLiteDatabase, { rows, items, others, places, idsChan
     periodId ?? null,
     JSON.stringify(left.filter(item => toAdd.has(item)).map(item => ({ ...value(item), isNew: isNew(item) }))),
   );
+  await joinMemories(txn);
 }
 
 /** The same photo looks the same, also when the phone gives it another id. */

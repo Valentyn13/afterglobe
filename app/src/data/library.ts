@@ -6,7 +6,7 @@ import { database, PLACE } from './database';
 import { dayOf, formatDay, formatMonths } from './dates';
 import { count, type Used } from './limits';
 import { onGlobe, photoStatus, type Range } from './photos';
-import { useSettings } from './settings';
+import { getSettings, useSettings } from './settings';
 import { createStore } from './store';
 import { readTrips, tripAt, type TripWithItems } from './trips';
 import { text } from '../text';
@@ -23,6 +23,8 @@ export type Item = {
   phoneId: string | null;
   video: boolean;
   seconds: number;
+  /** A video that is made smaller before it is uploaded. */
+  large?: boolean;
   /** Null in Unplaced. */
   lat: number | null;
   lng: number | null;
@@ -39,6 +41,8 @@ export type Item = {
   trip?: number;
   /** Only for kept memories. */
   cover?: Picture;
+  /** Only for a memory that is safe in the account: its id there. */
+  memory?: string;
   /** Only for made-up photos, which are not on the phone. */
   photo?: Picture;
 };
@@ -74,14 +78,20 @@ export type Library = {
   version: number;
 };
 
+/** The small picture is still on its way from the account. The phone can have the photo itself. */
+const notHere = ({ phone_id }: Row): Picture => ({ phoneId: phone_id ?? '' });
+
 const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos: 0 }, places: [], newCount: 0, newGroups: [], unplaced: [], areas: [], dots: [], periods: [], trips: [], version: -1 };
 
 const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
 
-type Row = { id: number; phone_id: string | null; video: number; seconds: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
-type KeptRow = Row & { preview: string };
+type Row = { id: number; phone_id: string | null; video: number; seconds: number; large: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
+type KeptRow = Row & { preview: string; memory: string | null };
 type PhoneRow = Row & { is_new: number };
-const COLUMNS = `id, phone_id, video, seconds, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
+const COLUMNS = `id, phone_id, video, seconds, video AND min(width, height) > 1080 AS large, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
+
+/** From new to old, always in the same order. */
+const ORDER = 'taken_at DESC, id';
 
 export async function readLibrary(): Promise<Library> {
   const { access, version } = photoStatus.get();
@@ -90,9 +100,9 @@ export async function readLibrary(): Promise<Library> {
   const trips = await readTrips(db);
   const toItem = (row: Row): Item => ({ ...itemOf(row), trip: tripAt(trips, row.taken_at, row.my_trip)?.id });
   const folder = PhotoIndex.previewFolder.replace(/\/$/, '');
-  const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`)).map(row => ({ ...toItem(row), cover: { uri: `${folder}/${row.preview}` } }));
+  const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview, iif(uploaded_at IS NULL, NULL, memory_id) AS memory FROM kept JOIN items ON id = item_id ORDER BY ${ORDER}`)).map(row => ({ ...toItem(row), cover: row.preview ? { uri: `${folder}/${row.preview}` } : notHere(row), memory: row.memory ?? undefined }));
   // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
-  const phone = access === 'none' ? [] : await db.getAllAsync<PhoneRow>(`SELECT ${COLUMNS}, is_new FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept) ORDER BY taken_at DESC`);
+  const phone = access === 'none' ? [] : await db.getAllAsync<PhoneRow>(`SELECT ${COLUMNS}, is_new FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept) ORDER BY ${ORDER}`);
 
   // From here on, nothing knows about the photos in hidden areas.
   const shown = (item: Item): item is Dot => item.lat != null && !(areas.length && areaAt(areas, item as Dot));
@@ -137,6 +147,7 @@ const itemOf = (row: Row): Item => ({
   phoneId: row.phone_id,
   video: !!row.video,
   seconds: row.seconds,
+  large: !!row.large,
   lat: row.lat,
   lng: row.lng,
   townId: row.town_id ?? '',
@@ -170,6 +181,12 @@ export function formatDates(times: (number | null)[]) {
 
 const library = createStore(EMPTY);
 
+/** Until the account has answered for the first time, the app does not know which places the user has hidden. So it shows nothing before that. */
+function knowsAccount() {
+  const { account, accountRead } = getSettings();
+  return !!account && accountRead === account.id;
+}
+
 let reading = false;
 let again = false;
 
@@ -182,7 +199,7 @@ export async function refreshLibrary() {
     while (again) {
       again = false;
       const start = Date.now();
-      library.set(await readLibrary());
+      library.set(knowsAccount() ? await readLibrary() : EMPTY);
       if (photoStatus.get().reading) await new Promise<void>(resolve => setTimeout(resolve, Math.max(300, 3 * (Date.now() - start))));
     }
   } finally {

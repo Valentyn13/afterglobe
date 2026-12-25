@@ -13,10 +13,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Size
 import androidx.annotation.OptIn
@@ -42,10 +42,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -72,6 +73,9 @@ private const val BATCH = 200
 private const val THREADS = 4
 private const val PREVIEW_SIZE = 1600
 private const val LARGEST_THUMBNAIL = 512
+/** Videos are uploaded in 1080p at most, and never larger than the server takes. */
+private const val SHORT_SIDE = 1080
+private const val LARGEST_VIDEO = 200_000_000L
 
 class PhotoIndexModule : Module() {
   private val context: Context
@@ -79,6 +83,8 @@ class PhotoIndexModule : Module() {
   private val previews get() = File(context.filesDir, "previews")
   /** Small copies of phone photos, so lists open fast. They can always be made again. */
   private val pictures get() = File(context.cacheDir, "pictures")
+  /** Files that wait to be uploaded. The phone must not clear them by itself, because an upload continues with the same file. */
+  private val uploads get() = File(context.noBackupFilesDir, "uploads")
   private val stoppedScans = ConcurrentHashMap.newKeySet<Int>()
 
   override fun definition() = ModuleDefinition {
@@ -117,7 +123,29 @@ class PhotoIndexModule : Module() {
         "${UUID.randomUUID()}.jpg".also { write(open(Uri.parse(id), PREVIEW_SIZE), File(previews, it)) }
       }
     }
-    AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
+    AsyncFunction("deletePreview") { name: String ->
+      File(previews, File(name).name).delete()
+      mapPictureOf(File(name)).delete()
+    }
+
+    AsyncFunction("receivePreview") Coroutine { link: String, mobile: Boolean ->
+      withContext(Dispatchers.IO) { "${UUID.randomUUID()}.jpg".also { receive(URL(link), File(previews, it), mobile) } }
+    }
+    AsyncFunction("accountPicture") Coroutine { memory: String, link: String?, size: Int, mobile: Boolean ->
+      withContext(Dispatchers.IO) {
+        val file = File(pictures, "$memory-$size.jpg")
+        if (!file.exists()) {
+          val original = File(context.cacheDir, UUID.randomUUID().toString())
+          try {
+            receive(URL(link ?: return@withContext null), original, mobile)
+            write(decode(ImageDecoder.createSource(original), size), file)
+          } finally {
+            original.delete()
+          }
+        }
+        Uri.fromFile(file).toString()
+      }
+    }
 
     AsyncFunction("temporarySize") Coroutine { ->
       withContext(Dispatchers.IO) { pictures.walk().filter { it.isFile }.sumOf { it.length() }.toDouble() }
@@ -132,14 +160,27 @@ class PhotoIndexModule : Module() {
     AsyncFunction("mapPicture") Coroutine { file: String ->
       withContext(Dispatchers.IO) {
         val from = File(Uri.parse(file).path ?: throw PhotoIndexException("Not a file: $file"))
-        val to = File(context.cacheDir, "map/${from.nameWithoutExtension}.png")
+        val to = mapPictureOf(from)
         if (!to.exists()) write(drawMapPicture(from), to, Bitmap.CompressFormat.PNG)
         to.path
       }
     }
 
-    AsyncFunction("reduceVideo") Coroutine { id: String -> reduceVideo(Uri.parse(id)) }
+    AsyncFunction("prepareUpload") Coroutine { name: String, id: String, small: String ->
+      withContext(Dispatchers.IO) { prepareUpload(name, Uri.parse(id), Uri.parse(small)) }
+    }
+    AsyncFunction("clearUploads") Coroutine { except: List<String> ->
+      withContext(Dispatchers.IO) {
+        uploads.listFiles()?.forEach { if (it.nameWithoutExtension !in except) it.delete() }
+        Unit
+      }
+    }
+    AsyncFunction("sendFile") Coroutine { link: String, file: String, from: Double, bytes: Double, type: String?, mobile: Boolean ->
+      withContext(Dispatchers.IO) { sendFile(URL(link), File(Uri.parse(file).path!!), from.toLong(), bytes.toLong(), type, mobile) }
+    }
   }
+
+  private fun mapPictureOf(preview: File) = File(context.cacheDir, "map/${preview.nameWithoutExtension}.png")
 
   private fun scan(scan: Int, from: Long, to: Long): Map<String, Any?> {
     // Taken before reading, so a photo saved during the scan is reported later, not lost.
@@ -303,11 +344,13 @@ class PhotoIndexModule : Module() {
         if (scale >= 1) frame else Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt(), (frame.height * scale).toInt(), true)
       }
     }
-    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-      val scale = size.toDouble() / maxOf(info.size.width, info.size.height)
-      if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-    }
+    return decode(ImageDecoder.createSource(context.contentResolver, uri), size)
+  }
+
+  private fun decode(source: ImageDecoder.Source, size: Int) = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+    val scale = size.toDouble() / maxOf(info.size.width, info.size.height)
+    if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
   }
 
   /** A square with round corners and an amber edge, 61 points wide, three pixels for each point. The iPhone version draws the same. */
@@ -388,64 +431,120 @@ class PhotoIndexModule : Module() {
     return match.groupValues[1].toDouble() to match.groupValues[2].toDouble()
   }
 
-  /** Reads "20250601T101500.000Z". An empty date comes back as 1904, the start of the MP4 calendar. */
-  private fun parseDate(value: String?): Double? = try {
-    LocalDateTime.parse(value.orEmpty().substringBefore('.').removeSuffix("Z"), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
-      .takeIf { it.year > 1904 }?.toInstant(ZoneOffset.UTC)?.toEpochMilli()?.toDouble()
-  } catch (error: DateTimeParseException) {
-    null
+  /** A copy of the original that waits to be uploaded, with a small file next to it that says what it is. That one is written last. */
+  private suspend fun prepareUpload(name: String, uri: Uri, small: Uri): Map<String, Any?> {
+    val facts = File(uploads, "$name.json")
+    val smallBytes = File(small.path!!).length().toDouble()
+    fun answer(known: JSONObject) = mapOf(
+      "file" to Uri.fromFile(File(uploads, known.getString("name"))).toString(), "fingerprint" to known.getString("fingerprint"),
+      "type" to known.getString("type"), "bytes" to known.getLong("bytes").toDouble(), "smallBytes" to smallBytes
+    )
+    runCatching { JSONObject(facts.readText()) }.getOrNull()?.let {
+      if (File(uploads, it.getString("name")).length() == it.getLong("bytes")) return answer(it)
+    }
+    uploads.mkdirs()
+    var file = File(uploads, "$name.original")
+    var type = context.contentResolver.getType(uri)?.lowercase() ?: "image/jpeg"
+    val hash = MessageDigest.getInstance("SHA-256")
+    (context.contentResolver.openInputStream(uri) ?: throw PhotoIndexException("The original was not found")).use { from ->
+      file.outputStream().use { to -> DigestInputStream(from, hash).copyTo(to, 1 shl 20) }
+    }
+    if (type.startsWith("video/") && (shortSide(file) > SHORT_SIDE || file.length() > LARGEST_VIDEO)) {
+      val reduced = File(uploads, "$name.mp4")
+      reduceVideo(file, reduced)
+      file.delete()
+      file = reduced
+      type = "video/mp4"
+    }
+    val known = JSONObject().put("name", file.name).put("bytes", file.length()).put("type", type)
+      .put("fingerprint", hash.digest().joinToString("") { "%02x".format(it) })
+    val unfinished = File(uploads, "$name.new")
+    unfinished.writeText(known.toString())
+    if (!unfinished.renameTo(facts)) throw PhotoIndexException("The file could not be prepared")
+    return answer(known)
   }
 
-  @OptIn(UnstableApi::class)
-  private suspend fun reduceVideo(uri: Uri): Map<String, Any?> {
-    val before = withContext(Dispatchers.IO) { describe(uri) }
-    val output = File(context.cacheDir, "reduced-${System.nanoTime()}.mp4")
+  private fun shortSide(video: File) = retrieve(Uri.fromFile(video)) {
+    fun number(key: Int) = it.extractMetadata(key)?.toIntOrNull() ?: 0
+    minOf(number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
+  }
+
+  /** The phone can have left the Wi-Fi a moment ago. */
+  private fun checkNetwork(mobile: Boolean) {
+    val network = context.getSystemService(ConnectivityManager::class.java)
+    if (!mobile && network.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) throw PhotoIndexException("No Wi-Fi")
+  }
+
+  /** Downloads a file. It gets its name only when all of it is here. */
+  private fun receive(from: URL, file: File, mobile: Boolean) {
+    checkNetwork(mobile)
+    file.parentFile?.mkdirs()
+    val unfinished = File(file.path + ".new")
+    val connection = from.openConnection() as HttpURLConnection
     try {
-      val start = SystemClock.elapsedRealtime()
-      withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
-          val transformer = Transformer.Builder(context)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .addListener(object : Transformer.Listener {
-              override fun onCompleted(composition: Composition, exportResult: ExportResult) = continuation.resume(Unit)
-              override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) =
-                continuation.resumeWithException(PhotoIndexException("Reducing the video failed: ${exportException.errorCodeName}"))
-            })
-            .build()
-          continuation.invokeOnCancellation { transformer.cancel() }
-          val item = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-            .setEffects(Effects(emptyList(), listOf(Presentation.createForShortSide(1080))))
-            .build()
-          transformer.start(item, output.absolutePath)
-        }
+      connection.connectTimeout = 30_000
+      connection.readTimeout = 60_000
+      if (connection.responseCode != 200) throw PhotoIndexException("The storage answered ${connection.responseCode}")
+      val bytes = connection.contentLengthLong
+      unfinished.outputStream().use {
+        connection.inputStream.copyTo(it, 64 * 1024)
+        it.fd.sync()
       }
-      val reduceMs = SystemClock.elapsedRealtime() - start
-      return withContext(Dispatchers.IO) {
-        mapOf(
-          "loadMs" to 0, "reduceMs" to reduceMs, "seconds" to before["seconds"],
-          "before" to before, "after" to describe(Uri.fromFile(output))
-        )
-      }
+      if (bytes >= 0 && unfinished.length() != bytes) throw PhotoIndexException("The file is too short")
+      if (!unfinished.renameTo(file)) throw PhotoIndexException("The file could not be saved")
     } finally {
-      output.delete()
+      connection.disconnect()
+      unfinished.delete()
     }
   }
 
-  private fun describe(uri: Uri): Map<String, Any?> = retrieve(uri) { video ->
-    fun number(key: Int) = video.extractMetadata(key)?.toIntOrNull() ?: 0
-    val sideways = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
-    val width = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-    val height = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-    val transfer = number(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)
-    mapOf(
-      "width" to if (sideways) height else width,
-      "height" to if (sideways) width else height,
-      "sound" to (video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"),
-      "location" to (parseIso6709(video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)) != null),
-      "takenAt" to parseDate(video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)),
-      "hdr" to (transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084),
-      "seconds" to number(MediaMetadataRetriever.METADATA_KEY_DURATION) / 1000.0,
-      "bytes" to context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize.toDouble() }
-    )
+  /** Returns the answer of the server. */
+  private fun sendFile(to: URL, file: File, from: Long, bytes: Long, type: String?, mobile: Boolean): Int {
+    checkNetwork(mobile)
+    val connection = to.openConnection() as HttpURLConnection
+    try {
+      connection.requestMethod = "PUT"
+      connection.doOutput = true
+      connection.connectTimeout = 30_000
+      connection.readTimeout = 60_000
+      connection.setFixedLengthStreamingMode(bytes)
+      type?.let { connection.setRequestProperty("Content-Type", it) }
+      RandomAccessFile(file, "r").use { reader ->
+        reader.seek(from)
+        connection.outputStream.use { out ->
+          val buffer = ByteArray(64 * 1024)
+          var left = bytes
+          while (left > 0) {
+            val read = reader.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+            if (read < 0) throw PhotoIndexException("The file is too short")
+            out.write(buffer, 0, read)
+            left -= read
+          }
+        }
+      }
+      return connection.responseCode
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  /** To 1080p, with the sound, the date, the place and the direction. */
+  @OptIn(UnstableApi::class)
+  private suspend fun reduceVideo(video: File, output: File) = withContext(Dispatchers.Main) {
+    suspendCancellableCoroutine { continuation ->
+      val transformer = Transformer.Builder(context)
+        .setVideoMimeType(MimeTypes.VIDEO_H264)
+        .addListener(object : Transformer.Listener {
+          override fun onCompleted(composition: Composition, exportResult: ExportResult) = continuation.resume(Unit)
+          override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) =
+            continuation.resumeWithException(PhotoIndexException("Reducing the video failed: ${exportException.errorCodeName}"))
+        })
+        .build()
+      continuation.invokeOnCancellation { transformer.cancel() }
+      val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video)))
+        .setEffects(Effects(emptyList(), listOf(Presentation.createForShortSide(SHORT_SIDE))))
+        .build()
+      transformer.start(item, output.absolutePath)
+    }
   }
 }

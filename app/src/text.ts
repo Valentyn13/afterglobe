@@ -4,8 +4,7 @@ const manyMore = (n: number, one: string, many: string) => (n ? `${n.toLocaleStr
 /**
  * Every text in the app is here, so the wording is easy to change.
  *
- * There is no upload yet, and people log in with a code instead of a password, so some texts differ from the designs. They are marked
- * "Design:" with the original, to bring back later. The full list is in tasks/reference.md.
+ * People log in with a code instead of a password, so some texts differ from the designs. The full list is in tasks/reference.md.
  */
 export const text = {
   appName: 'Afterglobe',
@@ -39,24 +38,38 @@ export const text = {
     video: (length: string) => `${length} long`,
     previewOnly: 'only a preview is left',
     more: (n: number) => `and ${n} more`,
+    upload: { local: 'only on this phone', waiting: 'waiting to upload', preparing: 'uploading', uploading: 'uploading', failed: 'not uploaded' },
   },
 
   welcome: { title: 'See your photos where you took them', body: 'Keep the ones you love and light up your globe.', start: 'Get started', logIn: 'Log in', offline: { title: 'No internet', body: 'Connect to create an account or log in.' } },
 
   account: {
-    // Design: "It saves the memories you keep, so you can open them on any device." Bring it back when uploads work.
-    create: { title: 'Create an account', body: 'We’ll send a 6-digit code to your email. You don’t need a password.', note: 'Your photos stay on your phone.', other: 'Already have an account?', otherButton: 'Log in' },
-    // Design: "Open your kept memories on this phone."
-    logIn: { title: 'Log in', body: 'We’ll send a 6-digit code to your email.', other: 'New here?', otherButton: 'Create an account' },
+    create: { title: 'Create an account', body: 'It saves the memories you keep, so you can open them on any phone. We’ll send a 6-digit code to your email, so you don’t need a password.', note: 'We upload only the photos you choose to keep.', other: 'Already have an account?', otherButton: 'Log in' },
+    logIn: { title: 'Log in', body: 'Open your kept memories on this phone. We’ll send a 6-digit code to your email.', other: 'New here?', otherButton: 'Create an account' },
     email: 'Email',
     example: 'name@example.com',
     send: 'Send code',
     sending: 'Sending…',
     code: { title: 'Check your email', body: (email: string) => `We sent a 6-digit code to\n${email}`, label: '6-digit code', wait: (left: string) => `Send a new code in ${left}`, again: 'Send a new code', sent: 'We sent a new code. The old one no longer works.', confirm: 'Confirm', checking: 'Checking…' },
-    // When uploads work: the memories leave the phone and come back at the next login, with a warning when something is not uploaded.
-    logOut: { title: 'Log out?', body: 'Your memories stay on this phone. To see them again, log in with a code sent to your email.', button: 'Log out', keep: 'Stay logged in' },
-    // When uploads work: everything that was uploaded is deleted too.
-    delete: { title: 'Delete your account?', body: 'Your account is deleted for good. Your memories stay on this phone. To see them again, you need a new account.', button: 'Delete account', busy: 'Deleting…', keep: 'Keep my account' },
+    logOut: {
+      title: 'Log out?',
+      body: 'Your memories, trips and hidden areas leave this phone. They stay in your account and come back when you log in again. The photos on your phone stay.',
+      button: 'Log out',
+      anyway: 'Log out anyway',
+      keep: 'Stay logged in',
+      /** `lost`: this many have no original on this phone. `quiet`: no numbers, because they would say how many are in hidden areas. */
+      waiting: (n: number, lost: number, quiet: boolean) => {
+        const them = n === 1 && !quiet ? 'it' : 'them';
+        const gone = !lost ? 'The originals stay on your phone.' : lost === n ? `The original${them === 'it' ? ' is' : 's are'} not on this phone, so you cannot get ${them} back.` : `${quiet ? 'Some' : lost.toLocaleString('en')} of them ${lost === 1 && !quiet ? 'has' : 'have'} no original on this phone, so you cannot get ${lost === 1 && !quiet ? 'it' : 'those'} back.`;
+        return { title: `${quiet ? 'Some memories are' : count(n, 'memory is', 'memories are')} not uploaded`, body: `If you log out now, you lose ${them} from your globe. ${gone} To upload ${them} first, open Memories.` };
+      },
+      /** `clash`: two trips have the same days, so the account has only one of them. */
+      changes: (clash: boolean) => ({
+        title: 'Not everything is saved',
+        body: `Your last changes, for example to a trip or a place, are not in your account yet. If you log out now, you lose them. ${clash ? 'Two of your trips have the same days. Change one of them in Memories, Trips.' : 'They are saved as soon as you are online.'}`,
+      }),
+    },
+    delete: { title: 'Delete your account?', /** `lost`: some memories are not in the photos of this phone. */ body: (lost: boolean) => `Your account and everything we uploaded are deleted for good. ${lost ? 'Of memories without the original on this phone, only a small picture stays here' : 'Your memories stay on this phone'}. To see them again, you need a new account.`, button: 'Delete account', busy: 'Deleting…', keep: 'Keep my account' },
     problems: {
       email: 'Check the email address.',
       noAccount: 'There is no account with this email. Check it, or create an account.',
@@ -96,8 +109,7 @@ export const text = {
     keep: { title: 'Which one would\nyou keep?', body: 'Choose the photo you would hate to lose.', button: 'Keep this one', photo: (n: number) => `Example photo ${n}` },
     lights: {
       title: 'It lights up your globe',
-      // Design: "Photos you keep are safe in your account, even if you lose your phone. The rest stay on your phone."
-      body: 'Photos you keep light up the place where you took them.',
+      body: 'Photos you keep are safe in your account, even if you lose your phone. The rest stay on your phone.',
       with: { family: 'with my family', partner: 'with my partner', friends: 'with my friends', me: 'just me' },
     },
     older: {
@@ -108,8 +120,7 @@ export const text = {
     },
   },
 
-  // Design: "They stay on your phone. We upload only the ones you choose to keep."
-  access: { title: 'Put your photos on the globe', body: 'Your phone will ask for access to your photos and videos. They stay on your phone.' },
+  access: { title: 'Put your photos on the globe', body: 'Your phone will ask for access to your photos and videos. They stay on your phone. We upload only the ones you choose to keep.' },
 
   globe: {
     phonePhotos: 'Phone photos',
@@ -124,12 +135,14 @@ export const text = {
     /** After the name of a town, for a group with memories from several towns: "Lviv and more". */
     andMore: 'and more',
     placing: 'Placing your photos',
+    /** After logging in, until the account has answered. */
+    looking: 'Your globe opens in a moment.',
+    lookingOffline: 'Your globe opens when you are online.',
     of: (done: number, total: number) => `${done.toLocaleString('en')} of ${total.toLocaleString('en')}`,
     mapFailed: { title: 'The map did not load', body: 'Your photos are fine. Close the app and open it again.' },
   },
 
-  // Design 1b: "They stay on your phone unless you keep them."
-  noAccess: { title: 'Photo access is off', body: 'Turn it on in Settings to see your photos on the globe. They stay on your phone.', button: 'Open Settings' },
+  noAccess: { title: 'Photo access is off', body: 'Turn it on in Settings to see your photos on the globe. They stay on your phone unless you keep them.', button: 'Open Settings' },
   someAccess: {
     title: (n: number) => `Showing ${count(n, 'photo', 'photos')}`,
     body: 'You chose which photos Afterglobe can see. Add more to fill in your globe.',
@@ -137,9 +150,9 @@ export const text = {
     short: 'More',
   },
   firstPhotos: {
-    rule: { title: 'Only on your phone', body: 'Nothing has been uploaded. Tap a place and keep the photos you love to light up your globe.' },
-    // Design 1f: "They stay on your phone. We upload only the ones you keep."
-    offer: { title: { summer: 'Add your photos from this summer?', year: 'Add your photos from last year?' }, body: 'They stay on your phone.', add: 'Add photos' },
+    // Design 5d: "Nothing has been uploaded." But memories that were kept before are uploaded at once.
+    rule: { title: 'Only on your phone', body: 'We upload only what you keep. Tap a place and keep the photos you love to light up your globe.' },
+    offer: { title: { summer: 'Add your photos from this summer?', year: 'Add your photos from last year?' }, body: 'They stay on your phone. We upload only the ones you keep.', add: 'Add photos' },
     /** When there is nothing on the globe yet. */
     addOffered: { summer: 'Add photos from this summer', year: 'Add photos from last year' },
   },
@@ -156,8 +169,38 @@ export const text = {
     place: (n: number) => `Place ${count(n, 'photo', 'photos')}`,
   },
 
-  // Design 1e: "1 upload is waiting. It continues on Wi-Fi."
-  noInternet: { title: 'No internet', body: 'Some parts of the map may be missing.' },
+  noInternet: {
+    title: 'No internet',
+    body: 'Some parts of the map may be missing.',
+    waiting: (n: number | null, mobile: boolean) => `${n == null ? 'Uploads are' : count(n, 'upload is', 'uploads are')} waiting. ${n === 1 ? 'It continues' : 'They continue'} ${mobile ? 'when you are online again' : 'on Wi-Fi'}.`,
+  },
+
+  /** Kept memories on their way to the account. Without a number for someone with hidden areas, because it would say how many are hidden. */
+  uploads: {
+    upload: 'Upload',
+    now: (n: number | null) => (n == null ? 'uploading' : `uploading ${n.toLocaleString('en')}`),
+    failedMany: (n: number | null) => ({ title: `${n == null ? 'Some memories' : count(n, 'memory', 'memories')} could not be uploaded`, body: 'Open one with a red sign to see why.' }),
+    coming: (n: number | null) => (n == null ? 'getting pictures' : `getting ${count(n, 'picture', 'pictures')}`),
+    comingMany: (n: number | null, what: 'wifi' | 'internet') => ({ title: `${n == null ? 'Pictures from your account are' : `${count(n, 'picture', 'pictures')} from your account ${n === 1 ? 'is' : 'are'}`} waiting for ${what === 'wifi' ? 'Wi-Fi' : 'the internet'}`, body: what === 'wifi' ? 'You can allow mobile data in Settings.' : undefined }),
+    localMany: (n: number | null) => ({ title: `${n == null ? 'Some memories' : count(n, 'memory', 'memories')} only on this phone`, body: 'They are not in your account yet.' }),
+    waitingMany: (n: number | null, what: 'wifi' | 'internet') => ({ title: `${n == null ? 'Uploads are' : count(n, 'upload is', 'uploads are')} waiting for ${what === 'wifi' ? 'Wi-Fi' : 'the internet'}`, body: what === 'wifi' ? 'You can allow mobile data in Settings.' : undefined }),
+    local: 'Only on this phone',
+    localHint: 'To save it in your account, tap Upload in Memories.',
+    waiting: { wifi: 'Waiting for Wi-Fi', internet: 'Waiting for the internet', turn: 'Waiting to upload' },
+    preparingVideo: 'Preparing video',
+    uploading: (percent = 0) => (percent ? `Uploading, ${percent}%` : 'Uploading'),
+    keepOriginal: 'Do not delete the original before it is uploaded.',
+    quality: 'The video is uploaded in 1080p.',
+    videoQuality: { title: 'We save videos in 1080p', body: 'Your original stays on your phone.' },
+    /** `again`: trying again can help. */
+    problem: (why: string | null, video: boolean) => {
+      const what = video ? 'video' : 'photo';
+      if (why === 'full') return { title: 'Your account is full', body: `Remove a ${what} from your globe. Then this one is uploaded.`, again: true };
+      if (why === 'big') return { title: `This ${what} is too large to upload`, body: `The most is ${video ? '200' : '100'} MB. It is saved only on this phone.`, again: false };
+      if (why === 'long') return { title: 'This video is too long to upload', body: 'The most is 1 minute. It is saved only on this phone.', again: false };
+      return { title: 'This could not be uploaded', body: 'It is saved only on this phone, so do not delete the original.', again: true };
+    },
+  },
 
   olderPhotos: { title: 'Add older photos', body: 'We’ll find them on your phone and put them on the globe. Nothing is uploaded.', by: { year: 'Year', month: 'Month', dates: 'Dates' },
     choose: { year: 'Choose a year', month: 'Choose a month', dates: 'Choose the first and last day' },
@@ -202,6 +245,8 @@ export const text = {
     },
     seeGlobe: 'See on the globe',
     edit: 'Edit',
+    /** When the user made them on two phones without the internet. */
+    twoPhones: (one: string, other: string) => ({ title: `${one} and ${other} have some of the same days`, body: 'Trips cannot overlap. Until you change one of them, only one is in your account.' }),
     editLabel: 'Edit this trip',
     choose: 'Choose',
     chooseLabel: 'Choose photos for another trip',
@@ -279,6 +324,8 @@ export const text = {
     by: { places: 'Places', dates: 'Dates', trips: 'Trips' },
     keptWhen: (kept: number, when: string) => `${kept} kept, ${when}`,
     empty: { title: 'Nothing kept yet', body: 'Keep a photo you love, and its place on the globe lights up.', button: 'Go to the globe' },
+    /** On a new phone, until the account has answered. */
+    looking: { title: 'Looking in your account', body: 'What you saved before will show here.' },
   },
 
   profile: {
@@ -309,6 +356,14 @@ export const text = {
     accessIs: { all: 'All photos', limited: 'Selected photos', none: 'Off' },
     selectMore: 'Select more photos',
     accessOff: 'Photo access is off, so the globe shows only the memories you kept.',
+    uploads: 'Uploads',
+    autoUpload: 'Upload automatically',
+    mobileData: 'Use mobile data',
+    videoQuality: 'Video quality',
+    uploadsNote: (auto: boolean, mobile: boolean) => {
+      const how = mobile ? 'Uploads, and pictures from your account, use Wi-Fi and mobile data.' : 'Uploads, and pictures from your account, use Wi-Fi only. A video that you play can use mobile data.';
+      return `${auto ? how : `What you keep stays on this phone until you tap Upload in Memories. ${how}`} Your original videos stay on your phone.`;
+    },
     storage: 'Storage',
     clear: 'Clear temporary pictures',
     cleared: 'Cleared',
@@ -389,17 +444,20 @@ export const text = {
     loading: 'Loading',
     fromCloud: (percent: number) => `Loading from iCloud, ${percent}%`,
     failed: { title: 'This cannot be opened', body: 'The file may be damaged, or it may be in the cloud and need the internet.' },
-    /** `limited`: the user chose which photos the app can see, so it can still be on the phone. */
+    /** It is not on the phone. */
+    failedAccount: { title: 'This cannot be opened now', body: 'It is in your account, so your phone needs the internet to open it.' },
+    /** Not in the account either. `limited`: the user chose which photos the app can see, so it can still be on the phone. */
     onlyCopy: (video: boolean, limited: boolean) => ({
       title: limited ? 'Afterglobe cannot see the original' : 'The original is not on this phone',
       body: video ? 'Only this picture of the video is left.' : 'This smaller copy is the only one in Afterglobe.',
     }),
   },
+  /** `saved`: it is in the account. */
   remove: {
     title: 'Remove from globe?',
-    stays: 'It stays on your phone. On the globe it becomes a phone photo again.',
-    lost: 'The original is not on this phone. This is the only copy, and you cannot get it back.',
-    lostLimited: 'Afterglobe cannot see the original. If you deleted it from your phone, this is the only copy, and you cannot get it back.',
+    stays: (saved: boolean) => `It stays on your phone. On the globe it becomes a phone photo again.${saved ? ' The copy in your account is deleted.' : ''}`,
+    lost: (saved: boolean) => `The original is not on this phone. ${saved ? 'The copy in your account is deleted too' : 'This is the only copy'}, and you cannot get it back.`,
+    lostLimited: (saved: boolean) => `Afterglobe cannot see the original. If you deleted it from your phone, ${saved ? 'you cannot get it back, because the copy in your account is deleted too.' : 'this is the only copy, and you cannot get it back.'}`,
     button: 'Remove',
     buttonLost: 'Remove the only copy',
     keep: 'Keep it',
@@ -451,7 +509,7 @@ export const text = {
     edit: { new: 'Hide an area', change: 'Change area', name: 'Name', example: 'Name, for example Home', sizes: 'Size, from the middle to the edge', hint: 'Move the map until the circle covers the place.', save: 'Hide this area', saveChange: 'Save', remove: 'Remove', failed: 'This could not be saved' },
     remove: { title: (name: string) => `Show “${name}” again?`, body: 'The area is removed from this list. Photos and videos from there show in Afterglobe again.', button: 'Remove the area', keep: 'Keep it hidden' },
   },
-  // Everything here must be true for the app as it is now. Check it again when uploads come.
+  // Everything here must be true for the app as it is now.
   help: {
     title: 'Help and support',
     parts: [
@@ -492,10 +550,18 @@ export const text = {
       {
         title: 'What does Keep do?',
         body: [
-          'It lights up the place on your globe, and saves a smaller copy of the photo inside Afterglobe. If the original is deleted later, the smaller copy stays.',
+          'It lights up the place on your globe, and uploads the photo or video to your account. Photos keep their full quality, and videos are uploaded in up to 1080p.',
+          'Afterglobe also saves a small picture on your phone, so you see your memories without the internet.',
           'Hold a photo in a place to keep it. Hold it again to take it off your globe. A tap opens it.',
-          'For a video, only one picture is saved for now, not the video.',
           'You can keep 500 photos and 50 videos. A video can be up to 1 minute long.',
+        ],
+      },
+      {
+        title: 'When are my memories uploaded?',
+        body: [
+          'By themselves, while Afterglobe is open and you are on Wi-Fi. If you close the app, uploading continues the next time you open it.',
+          'A clock on a photo means that it waits, and an arrow that it is being uploaded. With no sign, it is safe in your account. A red sign means that it did not work. Open the photo to see why.',
+          'In Settings you can allow mobile data, or turn off automatic uploading. Then your memories stay on this phone until you tap Upload in Memories.',
         ],
       },
       {
@@ -509,20 +575,32 @@ export const text = {
       },
       {
         title: 'Can I delete the originals of what I kept?',
-        body: ['No, please don’t. Afterglobe is not a backup. The copy of a photo is smaller than the original, and of a video you would have only one picture. A deleted original does not come back from Afterglobe.'],
+        body: ['Better not. What was uploaded opens in Afterglobe also without the original, when you have the internet. But the app cannot put it back into your phone’s photos yet, and videos are saved in up to 1080p. Afterglobe is not a backup.'],
       },
       {
         title: 'What if I delete the app or change my phone?',
         body: {
           ios: [
-            'If you delete Afterglobe, your kept memories, the places you chose, your trips and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your iPhone stay.',
-            'Backups of your iPhone, in iCloud or on a computer, include them. You get them back only when you set up an iPhone from that backup.',
+            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back, and so do your trips and hidden areas. Before that, look in Memories if something still waits to be uploaded.',
+            'The photos on your iPhone stay. For photos that you did not keep, a place or trip that you chose yourself is only on this iPhone, and is deleted with the app.',
           ],
           android: [
-            'If you delete Afterglobe, your kept memories, the places you chose, your trips and your hidden areas are deleted with it. Installing it again does not bring them back. The photos on your phone stay.',
-            'Afterglobe is not in the Google backup of your phone, so do not expect your memories on a new phone.',
+            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back, and so do your trips and hidden areas. Before that, look in Memories if something still waits to be uploaded.',
+            'The photos on your phone stay. For photos that you did not keep, a place or trip that you chose yourself is only on this phone, and is deleted with the app.',
           ],
         },
+      },
+      {
+        title: 'Can I use two phones?',
+        body: [
+          'Yes. Log in with the same email on both. What you keep, move or remove on one phone changes on the other the next time you open Afterglobe there. Your trips and hidden areas are the same on both, too.',
+          'When the photo itself is on the phone too, Afterglobe recognizes it, so it shows only once.',
+          'Trips cannot overlap. If you make two with the same days, one on each phone, Memories asks you to change one of them.',
+        ],
+      },
+      {
+        title: 'What happens when I log out?',
+        body: ['Your memories, trips and hidden areas leave this phone, and stay in your account. They come back when you log in again. If something is not uploaded yet, Afterglobe tells you before you log out. The photos on your phone stay.'],
       },
     ] as Part[],
   },
@@ -530,15 +608,31 @@ export const text = {
     title: 'Privacy',
     parts: [
       {
-        title: 'Your photos stay on your phone',
-        body: ['Afterglobe does not upload your photos, your videos or the places where you took them.', 'What you keep, the places you choose, your trips and your hidden areas are saved only inside the app.'],
+        title: 'Only what you keep is uploaded',
+        body: [
+          'All other photos and videos stay on your phone, and so do the places where you took them.',
+          'When you keep a photo or video, the file goes to your account. With it go its date, its place, the name of the town, and another place or a trip if you chose one. The file of a photo does not change, so it can hold more, such as the model of your camera.',
+          'When you take it off your globe, it is deleted from your account too.',
+        ],
+      },
+      {
+        title: 'Your trips and hidden areas',
+        body: ['They are saved in your account too, so they are the same on every phone. Of a trip, that is its name and its days. Of a hidden area, it is its name, its size and where it is on the map.'],
+      },
+      {
+        title: 'Where your memories are',
+        body: [
+          'The photos and videos are saved at Cloudflare, in the European Union. The list of them, with dates and places, is saved at Supabase, in Ireland, together with your trips and hidden areas. Both see your internet address when your phone sends or opens something.',
+          'Only someone who is logged in to your account can open them in Afterglobe. They are not locked with a key that only you have, so the people who run Afterglobe could open them too, and see where your hidden areas are.',
+          'When you log out, your memories, trips and hidden areas leave the phone, and stay in your account.',
+        ],
       },
       {
         title: 'Your account',
         body: [
-          'Your account has your email address and the times when you logged in. They are saved at Supabase, in Ireland. Nothing that you keep is in your account yet.',
+          'Your account has your email address and the times when you logged in. They are saved at Supabase, in Ireland.',
           'When you log in, your email address goes to Resend, which sends you the code. Supabase also sees your internet address.',
-          'You can delete your account in Settings. Supabase and Resend can keep their own records of what they did for some time after that.',
+          'You can delete your account in Settings. Everything in it is deleted too. Supabase and Resend can keep their own records of what they did for some time after that.',
         ],
       },
       {
@@ -563,7 +657,7 @@ export const text = {
         ],
       },
       { title: 'Where you are now', body: ['Afterglobe never asks for your location, and it cannot see it.'] },
-      { title: 'Hidden areas', body: ['They work only inside Afterglobe. Other apps, such as your phone’s gallery, still show those photos.'] },
+      { title: 'Hidden areas', body: ['They work only inside Afterglobe. Other apps, such as your phone’s gallery, still show those photos.', 'A photo that you keep is uploaded with its place, also when it is in a hidden area.'] },
     ] as Part[],
   },
   credits: {

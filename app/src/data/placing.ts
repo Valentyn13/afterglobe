@@ -51,7 +51,11 @@ export async function clearPlace(ids: number[]): Promise<Area | undefined> {
 
 /** Adds an area, or changes the one with this id. */
 export async function saveArea({ id, name, lat, lng, meters }: Omit<Area, 'id'> & { id?: number }) {
-  await write(txn => txn.runAsync('INSERT OR REPLACE INTO hidden_areas (id, name, lat, lng, meters) VALUES (?, ?, ?, ?, ?)', id ?? null, name, lat, lng, meters));
+  await write(async txn => {
+    const { changes } = await txn.runAsync('UPDATE hidden_areas SET name = ?, lat = ?, lng = ?, meters = ? WHERE id = ?', name, lat, lng, meters, id ?? null);
+    // It can also be gone, because the user removed it on another phone.
+    if (!changes) await txn.runAsync('INSERT INTO hidden_areas (name, lat, lng, meters) VALUES (?, ?, ?, ?)', name, lat, lng, meters);
+  });
   changed();
 }
 

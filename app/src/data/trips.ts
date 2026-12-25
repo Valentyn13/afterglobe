@@ -32,6 +32,14 @@ export function tripAt<T extends Trip>(trips: T[], takenAt: number | null, mine:
 const end = ({ until }: Pick<Trip, 'until'>) => until ?? Infinity;
 const overlap = (a: Pick<Trip, 'from' | 'until'>, b: Pick<Trip, 'from' | 'until'>) => a.from < end(b) && b.from < end(a);
 
+/** Two trips with some of the same days. That happens only when the user made them on two phones, and the account takes only one. */
+export function clashIn<T extends Trip>(trips: T[]): [T, T] | undefined {
+  for (const trip of trips) {
+    const other = trips.find(one => one !== trip && overlap(one, trip));
+    if (other) return [trip, other];
+  }
+}
+
 export type Saved = { id: number; clash?: undefined } | { id?: undefined; clash: Trip };
 
 /**
@@ -58,7 +66,7 @@ export async function saveTrip({ id, name, from, until }: Omit<Trip, 'id'> & { i
 
 /** From now on, new photos do not join it. */
 export async function endTrip(id: number) {
-  await write(txn => txn.runAsync('UPDATE trips SET until = ? WHERE id = ? AND until IS NULL', Date.now(), id));
+  await write(txn => txn.runAsync('UPDATE trips SET until = max(?, "from" + 1) WHERE id = ? AND until IS NULL', Date.now(), id));
   changed();
 }
 

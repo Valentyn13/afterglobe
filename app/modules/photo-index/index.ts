@@ -37,22 +37,14 @@ export type Changes =
       deletedIds: string[];
     };
 
-export type VideoFacts = {
-  width: number;
-  height: number;
-  sound: boolean;
-  location: boolean;
-  takenAt?: number | null;
-  hdr: boolean;
-  bytes?: number;
-};
-
-export type ReduceResult = {
-  loadMs: number;
-  reduceMs: number;
-  seconds: number;
-  before: VideoFacts;
-  after: VideoFacts;
+/** A file that is ready to upload. */
+export type UploadFile = {
+  file: string;
+  /** SHA-256 of the original, also when a video was made smaller. The same file has the same one on every phone. */
+  fingerprint: string;
+  type: string;
+  bytes: number;
+  smallBytes: number;
 };
 
 type Events = {
@@ -80,17 +72,29 @@ declare class PhotoIndexModule extends NativeModule<Events> {
   videoFile(id: string): Promise<string>;
   /** Makes a preview copy of a kept photo or video and returns its file name. */
   savePreview(id: string): Promise<string>;
+  /** Also deletes its picture on the globe. */
   deletePreview(name: string): Promise<void>;
-  /** How many bytes the pictures from `picture` take. */
+  /** Gets the preview copy of a memory from a link, and returns its file name. Without `mobile` it never uses mobile data. */
+  receivePreview(link: string, mobile: boolean): Promise<string>;
+  /** The photo of a memory in the account, like `picture`. It is downloaded from the link when it is not in the cache. Without a link it then returns null. */
+  accountPicture(memory: string, link: string | null, size: number, mobile: boolean): Promise<string | null>;
+  /** How many bytes the pictures from `picture` and `accountPicture` take. */
   temporarySize(): Promise<number>;
-  /** Deletes the pictures from `picture`. They are made again when needed. It never touches preview copies. */
+  /** Deletes these pictures. They are made again when needed. It never touches preview copies. */
   clearTemporary(): Promise<void>;
   /** Makes the small picture of a kept memory for the map, with an amber edge, and returns its path. The file must not change later. */
   mapPicture(file: string): Promise<string>;
   /** iOS only: opens the phone's list of selected photos, and returns after the user has closed it. */
   chooseMorePhotos(): Promise<void>;
-  /** For the upload phase. */
-  reduceVideo(id: string): Promise<ReduceResult>;
+  /**
+   * Makes a copy of the original to upload. A video above 1080p, or too large, becomes a smaller one. It stays under
+   * `name` until clearUploads, so an upload can continue later with exactly the same file. `id` can also be a file.
+   */
+  prepareUpload(name: string, id: string, small: string): Promise<UploadFile>;
+  /** Deletes every copy from prepareUpload, except these names. */
+  clearUploads(except: string[]): Promise<void>;
+  /** Sends a part of a file to a link, and returns the answer of the server: 200 is good. Without `mobile` it never uses mobile data. */
+  sendFile(link: string, file: string, from: number, bytes: number, type: string | null, mobile: boolean): Promise<number>;
 }
 
 export default requireNativeModule<PhotoIndexModule>('PhotoIndex');

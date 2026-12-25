@@ -12,10 +12,10 @@ const words = text.viewer;
 /** In seconds, for screen readers. */
 const STEP = 5;
 
-type Props = { uri: string; /** Shows the button. */ controls: boolean; /** Gives the player to the `Position` bar, and null when it is gone. */ onPlayer: (player: VideoPlayer | null) => void; onEnd: () => void; onFail: () => void };
+type Props = { uri: string; /** Shows the button. */ controls: boolean; /** Gives the player to the `Position` bar, and null when it is gone. */ onPlayer: (player: VideoPlayer | null) => void; onEnd: () => void; onFail: () => void; /** It waits for more of the file. */ onWait: (waits: boolean) => void };
 
 /** Plays a video with sound, as soon as it is on the screen. */
-export function VideoClip({ uri, controls, onPlayer, onEnd, onFail }: Props) {
+export function VideoClip({ uri, controls, onPlayer, onEnd, onFail, onWait }: Props) {
   const player = useVideoPlayer(uri, made => {
     made.timeUpdateEventInterval = 0.25;
     made.play();
@@ -28,6 +28,7 @@ export function VideoClip({ uri, controls, onPlayer, onEnd, onFail }: Props) {
   useEventListener(player, 'playToEnd', onEnd);
   useEventListener(player, 'statusChange', ({ status }) => {
     if (status === 'error') onFail();
+    else onWait(status === 'loading');
   });
   const press = () => {
     if (isPlaying) player.pause();

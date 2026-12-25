@@ -1,9 +1,11 @@
 import AVFoundation
+import CryptoKit
 import ExpoModulesCore
 import ImageIO
 import Photos
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 
 private struct PhotoIndexError: LocalizedError {
   let message: String
@@ -15,6 +17,9 @@ private let firstBatch = 40
 private let batchSize = 200
 private let previewSize = 1600
 private let largestThumbnail = 512
+/// Videos are uploaded in 1080p at most, and never larger than the server takes.
+private let shortSide = 1080
+private let largestVideo = 200_000_000
 
 public class PhotoIndexModule: Module {
   private let lock = NSLock()
@@ -109,6 +114,23 @@ public class PhotoIndexModule: Module {
     }
     AsyncFunction("deletePreview") { (name: String) async in
       try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
+      try? FileManager.default.removeItem(at: Self.mapPicture(of: name))
+    }
+
+    AsyncFunction("receivePreview") { (link: String, mobile: Bool) async throws -> String in
+      let name = "\(UUID().uuidString).jpg"
+      try await Self.receive(link, to: Self.previews.appendingPathComponent(name), mobile: mobile)
+      return name
+    }
+    AsyncFunction("accountPicture") { (memory: String, link: String?, size: Int, mobile: Bool) async throws -> String? in
+      let file = Self.pictures.appendingPathComponent("\(memory)-\(size).jpg")
+      if FileManager.default.fileExists(atPath: file.path) { return file.absoluteString }
+      guard let link else { return nil }
+      let original = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: original) }
+      try await Self.receive(link, to: original, mobile: mobile)
+      try Self.write(UIImage(cgImage: Self.smaller(original, size: size)), to: file)
+      return file.absoluteString
     }
 
     AsyncFunction("temporarySize") { () async -> Double in
@@ -120,8 +142,7 @@ public class PhotoIndexModule: Module {
 
     AsyncFunction("mapPicture") { (file: String) async throws -> String in
       guard let from = URL(string: file) else { throw PhotoIndexError(message: "Not a file: \(file)") }
-      let name = from.deletingPathExtension().lastPathComponent
-      let to = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map/\(name).png")
+      let to = Self.mapPicture(of: from.lastPathComponent)
       if !FileManager.default.fileExists(atPath: to.path) { try Self.drawMapPicture(from, to: to) }
       return to.path
     }
@@ -132,29 +153,106 @@ public class PhotoIndexModule: Module {
       PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: screen) { _ in promise.resolve(nil) }
     }.runOnQueue(.main)
 
-    AsyncFunction("reduceVideo") { (id: String) async throws -> [String: Any] in
-      guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Video not found") }
-      let loadStart = CFAbsoluteTimeGetCurrent()
-      let source = try await self.loadVideo(asset)
-      let loadMs = Self.ms(since: loadStart)
-
-      let output = FileManager.default.temporaryDirectory.appendingPathComponent("reduced-\(UUID().uuidString).mp4")
-      defer { try? FileManager.default.removeItem(at: output) }
-      guard let session = AVAssetExportSession(asset: source, presetName: AVAssetExportPreset1920x1080) else {
-        throw PhotoIndexError(message: "This video cannot be reduced")
-      }
-      session.outputURL = output
-      session.outputFileType = .mp4
-      let start = CFAbsoluteTimeGetCurrent()
-      await session.export()
-      guard session.status == .completed else {
-        throw session.error ?? PhotoIndexError(message: "Reducing the video failed")
-      }
-      return [
-        "loadMs": loadMs, "reduceMs": Self.ms(since: start), "seconds": asset.duration,
-        "before": try await Self.describe(source), "after": try await Self.describe(AVURLAsset(url: output))
-      ]
+    AsyncFunction("prepareUpload") { (name: String, id: String, small: String) async throws -> [String: Any] in
+      try await self.prepareUpload(name, id: id, small: small)
     }
+    AsyncFunction("clearUploads") { (except: [String]) async in
+      let files = (try? FileManager.default.contentsOfDirectory(at: Self.uploads, includingPropertiesForKeys: nil)) ?? []
+      for file in files where !except.contains(file.deletingPathExtension().lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+    }
+    AsyncFunction("sendFile") { (link: String, file: String, from: Double, bytes: Double, type: String?, mobile: Bool) async throws -> Int in
+      guard let to = URL(string: link), let path = URL(string: file) else { throw PhotoIndexError(message: "Not an address") }
+      let reader = try FileHandle(forReadingFrom: path)
+      defer { try? reader.close() }
+      try reader.seek(toOffset: UInt64(from))
+      guard let data = try reader.read(upToCount: Int(bytes)), data.count == Int(bytes) else { throw PhotoIndexError(message: "The file is too short") }
+      var request = URLRequest(url: to, timeoutInterval: 60)
+      request.httpMethod = "PUT"
+      request.allowsCellularAccess = mobile
+      if let type { request.setValue(type, forHTTPHeaderField: "Content-Type") }
+      let (_, answer) = try await Self.network.upload(for: request, from: data)
+      return (answer as? HTTPURLResponse)?.statusCode ?? 0
+    }
+  }
+
+  /// A copy of the original that waits to be uploaded, with a small file next to it that says what it is. That one is written last.
+  private func prepareUpload(_ name: String, id: String, small: String) async throws -> [String: Any] {
+    let facts = Self.uploads.appendingPathComponent("\(name).json")
+    let smallBytes = URL(string: small).flatMap(Self.size) ?? 0
+    if let data = try? Data(contentsOf: facts), let known = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let fileName = known["name"] as? String, let bytes = known["bytes"] as? Int {
+      let file = Self.uploads.appendingPathComponent(fileName)
+      if Self.size(file) == bytes { return known.merging(["file": file.absoluteString, "smallBytes": smallBytes]) { $1 } }
+    }
+    var folder = Self.uploads
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var noBackup = URLResourceValues()
+    noBackup.isExcludedFromBackup = true
+    try folder.setResourceValues(noBackup)
+
+    var file = folder.appendingPathComponent("\(name).original"), type = "image/jpeg"
+    try? FileManager.default.removeItem(at: file)
+    var isVideo = false, isLarge = false
+    if id.hasPrefix("file:"), let copy = URL(string: id) {
+      try FileManager.default.copyItem(at: copy, to: file)
+    } else {
+      guard let asset = Self.asset(id) else { throw PhotoIndexError(message: "Photo not found") }
+      isVideo = asset.mediaType == .video
+      isLarge = min(asset.pixelWidth, asset.pixelHeight) > shortSide
+      let all = PHAssetResource.assetResources(for: asset)
+      // The first one is what the user sees after editing. Only edited photos have it.
+      let kinds: [PHAssetResourceType] = isVideo ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
+      guard let original = kinds.lazy.compactMap({ kind in all.first { $0.type == kind } }).first else { throw PhotoIndexError(message: "The original was not found") }
+      let options = PHAssetResourceRequestOptions()
+      options.isNetworkAccessAllowed = true
+      options.progressHandler = { progress in self.sendEvent("onDownload", ["id": id, "progress": progress]) }
+      try await PHAssetResourceManager.default().writeData(for: original, toFile: file, options: options)
+      let known = UTType(original.uniformTypeIdentifier)?.preferredMIMEType?.lowercased() ?? ""
+      type = known.hasPrefix(isVideo ? "video/" : "image/") ? known : isVideo ? "video/unknown" : "image/unknown"
+    }
+    let fingerprint = try Self.fingerprint(file)
+    if isVideo && (isLarge || (Self.size(file) ?? 0) > largestVideo) {
+      let reduced = folder.appendingPathComponent("\(name).mp4")
+      try await Self.reduce(file, to: reduced)
+      try FileManager.default.removeItem(at: file)
+      (file, type) = (reduced, "video/mp4")
+    }
+    let known: [String: Any] = ["name": file.lastPathComponent, "fingerprint": fingerprint, "type": type, "bytes": Self.size(file) ?? 0]
+    try JSONSerialization.data(withJSONObject: known).write(to: facts, options: .atomic)
+    return known.merging(["file": file.absoluteString, "smallBytes": smallBytes]) { $1 }
+  }
+
+  private static func size(_ file: URL) -> Int? {
+    (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int
+  }
+
+  private static func fingerprint(_ file: URL) throws -> String {
+    let reader = try FileHandle(forReadingFrom: file)
+    defer { try? reader.close() }
+    var hash = SHA256()
+    while try autoreleasepool(invoking: {
+      guard let data = try reader.read(upToCount: 1 << 20), !data.isEmpty else { return false }
+      hash.update(data: data)
+      return true
+    }) {}
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// To 1080p, with the sound, the date, the place and the direction. The original does not change.
+  private static func reduce(_ video: URL, to file: URL) async throws {
+    // The name says nothing about what is in the file, so give it one that does.
+    let source = video.deletingPathExtension().appendingPathExtension("mov")
+    try? FileManager.default.removeItem(at: source)
+    try? FileManager.default.removeItem(at: file)
+    try FileManager.default.linkItem(at: video, to: source)
+    defer { try? FileManager.default.removeItem(at: source) }
+    guard let session = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPreset1920x1080) else {
+      throw PhotoIndexError(message: "This video cannot be reduced")
+    }
+    session.outputURL = file
+    session.outputFileType = .mp4
+    await session.export()
+    guard session.status == .completed else { throw session.error ?? PhotoIndexError(message: "Reducing the video failed") }
   }
 
   private func scan(_ scan: Int, from: Double, to: Double) throws -> [String: Any] {
@@ -249,10 +347,7 @@ public class PhotoIndexModule: Module {
 
   /// A square with round corners and an amber edge, 61 points wide, three pixels for each point. The Android version draws the same.
   private static func drawMapPicture(_ file: URL, to: URL) throws {
-    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 400] as CFDictionary
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, small) else {
-      throw PhotoIndexError(message: "The picture could not be opened")
-    }
+    let photo = try smaller(file, size: 400)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 3
     let png = UIGraphicsImageRenderer(size: CGSize(width: 61, height: 61), format: format).pngData { context in
@@ -269,6 +364,28 @@ public class PhotoIndexModule: Module {
     }
     try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
     try png.write(to: to, options: .atomic)
+  }
+
+  /// Downloads a file. It gets its name only when all of it is here.
+  private static func receive(_ link: String, to file: URL, mobile: Bool) async throws {
+    guard let from = URL(string: link) else { throw PhotoIndexError(message: "Not an address") }
+    var request = URLRequest(url: from, timeoutInterval: 60)
+    request.allowsCellularAccess = mobile
+    let (arrived, answer) = try await network.download(for: request)
+    defer { try? FileManager.default.removeItem(at: arrived) }
+    let status = (answer as? HTTPURLResponse)?.statusCode ?? 0
+    guard status == 200 else { throw PhotoIndexError(message: "The storage answered \(status)") }
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.moveItem(at: arrived, to: file)
+  }
+
+  /// The picture in a file, upright, with the long side of `size` at most. The whole photo is never in memory.
+  private static func smaller(_ file: URL, size: Int) throws -> CGImage {
+    let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+      throw PhotoIndexError(message: "The picture could not be opened")
+    }
+    return picture
   }
 
   private static func write(_ image: UIImage, to file: URL) throws {
@@ -294,50 +411,30 @@ public class PhotoIndexModule: Module {
     }
   }
 
-  private static func describe(_ asset: AVAsset) async throws -> [String: Any] {
-    guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-      throw PhotoIndexError(message: "No video track")
-    }
-    let (size, transform) = try await track.load(.naturalSize, .preferredTransform)
-    let shown = size.applying(transform)
-    var hasLocation = false
-    for format in try await asset.load(.availableMetadataFormats) {
-      for entry in try await asset.loadMetadata(for: format) {
-        let name = entry.identifier?.rawValue.lowercased() ?? ""
-        if name.contains("location") || name.contains("loci") || name.contains("xyz") { hasLocation = true }
-      }
-    }
-    var result: [String: Any] = [
-      "width": Int(abs(shown.width)), "height": Int(abs(shown.height)),
-      "sound": try await !asset.loadTracks(withMediaType: .audio).isEmpty,
-      "location": hasLocation,
-      "hdr": try await !asset.loadTracks(withMediaCharacteristic: .containsHDRVideo).isEmpty
-    ]
-    if let date = try await asset.load(.creationDate)?.load(.dateValue) {
-      result["takenAt"] = date.timeIntervalSince1970 * 1000
-    }
-    if let url = (asset as? AVURLAsset)?.url,
-      let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize { result["bytes"] = bytes }
-    return result
-  }
-
   private static func encode(_ token: PHPersistentChangeToken) throws -> String {
     try NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true).base64EncodedString()
   }
 
   private static let previews = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("previews", isDirectory: true)
+  /// Files that wait to be uploaded. The phone must not clear them by itself, because an upload continues with the same file.
+  private static let uploads = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("uploads", isDirectory: true)
+  /// It keeps nothing about what was sent.
+  private static let network = URLSession(configuration: .ephemeral)
   /// Small copies of phone photos, so lists open fast. They can always be made again.
   private static let pictures = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("pictures", isDirectory: true)
+
+  /// The picture on the globe that is made from a preview copy.
+  private static func mapPicture(of preview: String) -> URL {
+    let name = ((preview as NSString).lastPathComponent as NSString).deletingPathExtension
+    return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map/\(name).png")
+  }
 
   /// The small copies, and the slow motion videos that were made to play them.
   private static func temporaryFiles() -> [URL] {
     let files = { (folder: URL) in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [] }
     return files(pictures) + files(FileManager.default.temporaryDirectory).filter { $0.pathExtension == "mov" }
-  }
-
-  private static func ms(since start: CFAbsoluteTime) -> Int {
-    Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
   }
 }

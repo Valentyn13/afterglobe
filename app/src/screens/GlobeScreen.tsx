@@ -11,6 +11,7 @@ import { TOP } from '../components/Screen';
 import { FloatingSheet } from '../components/Sheet';
 import { PhoneInsets, useTabBarSpace } from '../components/TabBar';
 import { Txt } from '../components/Txt';
+import { useUploadCounts } from '../components/UploadNotice';
 import { useRoom, WIDEST } from '../components/useRoom';
 import { pictureOf, useLibrary, type Item, type Library } from '../data/library';
 import { changeAccess, chooseMorePhotos, photoStatus } from '../data/photos';
@@ -41,16 +42,20 @@ export function GlobeScreen() {
   const aboveTabs = useTabBarSpace() - 10;
   const bottom = rule ? EDGE : aboveTabs;
   const { navigate } = useNavigation();
-  const { showPhonePhotos, look } = useSettings();
+  const { showPhonePhotos, look, uploadOnMobile, account, accountRead } = useSettings();
   const library = useLibrary();
   const { placing, reading } = photoStatus.use();
   const { failed, trip: chosen } = globeView.use();
   const trip = library.trips.find(({ id }) => id === chosen);
+  const gone = chosen != null && library.version >= 0 && !trip;
+  // It was deleted, maybe on another phone. Otherwise the globe would show nothing.
+  useEffect(() => { if (gone) globeView.set({ trip: null }); }, [gone]);
   const active = library.trips.find(({ until }) => until == null);
   // The numbers are about what is on the globe.
   const unplaced = trip ? trip.items.filter(({ lat }) => lat == null).length : library.unplaced.length;
   const keptText = trip ? keptIn(trip.items) : text.keptIn(library.keptPhotos + library.keptVideos, library.places.length);
   const offline = useOffline();
+  const { sending, quiet } = useUploadCounts();
   const [controls, setControls] = useState(TOUCH);
   const open = (place: { id: string; name: string; items: number[] }) => {
     // The user does what the message says, so it is not needed any more.
@@ -82,8 +87,9 @@ export function GlobeScreen() {
         )}
         {active && !rule && <Pill icon="trip" title={active.name} accessibilityLabel={words.activeTrip(active.name)} onPress={() => navigate('Trip', { id: active.id })} style={styles.active} />}
         <View pointerEvents="box-none" style={styles.notices}>
-          {offline && <Notice icon="noInternet" {...text.noInternet} />}
+          {offline && <Notice icon="noInternet" title={text.noInternet.title} body={sending ? text.noInternet.waiting(quiet ? null : sending, uploadOnMobile) : text.noInternet.body} />}
           {failed && <Notice kind="error" {...words.mapFailed} />}
+          {account && accountRead !== account.id && <Notice icon="waiting" title={text.memories.looking.title} body={offline ? words.lookingOffline : words.looking} />}
           {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
           <AddedNotice />
           <LandingNotice />

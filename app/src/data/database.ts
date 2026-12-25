@@ -1,5 +1,8 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+/** A random id, like the ones in the account. */
+export const NEW_ID = "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-8' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))";
+
 /**
  * Each entry moves the database one version forward. Never change an entry that users already have:
  * add a new one at the end.
@@ -90,6 +93,74 @@ export const VERSIONS = [
   );
   -- The trip that the user chose, or 0 for none. Empty when the date decides.
   ALTER TABLE items ADD COLUMN my_trip INTEGER;
+  `,
+  `
+  -- What the account has of each kept memory.
+  ALTER TABLE kept ADD COLUMN memory_id TEXT; -- In the account. The same on every phone.
+  ALTER TABLE kept ADD COLUMN uploaded_at REAL; -- Empty until the server has all its files.
+  ALTER TABLE kept ADD COLUMN tries INTEGER NOT NULL DEFAULT 0; -- How often uploading failed.
+  ALTER TABLE kept ADD COLUMN problem TEXT; -- Why the app does not try again by itself. See uploads.ts.
+  ALTER TABLE kept ADD COLUMN changes INTEGER NOT NULL DEFAULT 0; -- What the user changed later, and the account does not know yet.
+  UPDATE kept SET memory_id = ${NEW_ID};
+  CREATE TRIGGER kept_id AFTER INSERT ON kept WHEN new.memory_id IS NULL BEGIN
+    UPDATE kept SET memory_id = ${NEW_ID} WHERE item_id = new.item_id;
+  END;
+  CREATE TRIGGER kept_changed AFTER UPDATE OF my_lat, my_lng, my_town_id, my_town, my_trip ON items
+    WHEN old.my_lat IS NOT new.my_lat OR old.my_lng IS NOT new.my_lng OR old.my_trip IS NOT new.my_trip BEGIN
+    UPDATE kept SET changes = changes + 1 WHERE item_id = new.id;
+  END;
+
+  -- Memories that the user removed, until the account knows. Two photos with the same file are one memory in the account.
+  CREATE TABLE removed (id TEXT PRIMARY KEY);
+  CREATE TRIGGER kept_removed AFTER DELETE ON kept WHEN NOT EXISTS (SELECT 1 FROM kept WHERE memory_id = old.memory_id) BEGIN
+    INSERT OR IGNORE INTO removed VALUES (old.memory_id);
+  END;
+  `,
+  `
+  -- Only for a memory that came from the account: how large its file is there. Its "preview" is '' until the small picture has arrived.
+  ALTER TABLE kept ADD COLUMN account_bytes INTEGER;
+  CREATE INDEX items_taken ON items (taken_at);
+  `,
+  `
+  -- What the account has of each trip and hidden area.
+  ALTER TABLE trips ADD COLUMN account_id TEXT; -- In the account. The same on every phone.
+  ALTER TABLE trips ADD COLUMN saved INTEGER NOT NULL DEFAULT 0; -- The account has it.
+  ALTER TABLE trips ADD COLUMN changes INTEGER NOT NULL DEFAULT 1; -- What the account does not know yet.
+  ALTER TABLE hidden_areas ADD COLUMN account_id TEXT;
+  ALTER TABLE hidden_areas ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE hidden_areas ADD COLUMN changes INTEGER NOT NULL DEFAULT 1;
+  UPDATE trips SET account_id = ${NEW_ID};
+  UPDATE hidden_areas SET account_id = ${NEW_ID};
+  CREATE TRIGGER trips_id AFTER INSERT ON trips WHEN new.account_id IS NULL BEGIN
+    UPDATE trips SET account_id = ${NEW_ID} WHERE id = new.id;
+  END;
+  CREATE TRIGGER hidden_areas_id AFTER INSERT ON hidden_areas WHEN new.account_id IS NULL BEGIN
+    UPDATE hidden_areas SET account_id = ${NEW_ID} WHERE id = new.id;
+  END;
+  CREATE TRIGGER trips_changed AFTER UPDATE OF name, "from", until ON trips
+    WHEN old.name IS NOT new.name OR old."from" IS NOT new."from" OR old.until IS NOT new.until BEGIN
+    UPDATE trips SET changes = changes + 1 WHERE id = new.id;
+  END;
+  CREATE TRIGGER hidden_areas_changed AFTER UPDATE OF name, lat, lng, meters ON hidden_areas
+    WHEN old.name IS NOT new.name OR old.lat IS NOT new.lat OR old.lng IS NOT new.lng OR old.meters IS NOT new.meters BEGIN
+    UPDATE hidden_areas SET changes = changes + 1 WHERE id = new.id;
+  END;
+
+  -- "removed" also has trips and hidden areas now. "what" is the name of the table in the account.
+  ALTER TABLE removed ADD COLUMN what TEXT NOT NULL DEFAULT 'memories';
+  DROP TRIGGER kept_removed;
+  CREATE TRIGGER kept_removed AFTER DELETE ON kept WHEN NOT EXISTS (SELECT 1 FROM kept WHERE memory_id = old.memory_id) BEGIN
+    INSERT OR IGNORE INTO removed (id) VALUES (old.memory_id);
+  END;
+  CREATE TRIGGER trips_removed AFTER DELETE ON trips BEGIN
+    INSERT OR IGNORE INTO removed VALUES (old.account_id, 'trips');
+  END;
+  CREATE TRIGGER hidden_areas_removed AFTER DELETE ON hidden_areas BEGIN
+    INSERT OR IGNORE INTO removed VALUES (old.account_id, 'hidden_areas');
+  END;
+
+  -- Until now, the account did not hear which trip the user chose for a memory.
+  UPDATE kept SET changes = changes + 1 WHERE item_id IN (SELECT id FROM items WHERE my_trip > 0);
   `,
 ];
 
