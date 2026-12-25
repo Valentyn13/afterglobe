@@ -33,7 +33,7 @@ async function keepOnFirst(...photos: [at: number, facts?: Facts][]) {
   await keepAll(await ids());
   await exchange('wifi');
 }
-const empty = async () => (await database()).execAsync('DELETE FROM kept; DELETE FROM removed; DELETE FROM items; DELETE FROM library; DELETE FROM trips');
+const empty = async () => (await database()).execAsync('DELETE FROM kept; DELETE FROM items; DELETE FROM library; DELETE FROM trips; DELETE FROM removed');
 /** From here on, it is another phone with the same account. */
 async function changePhone(...photos: [at: number, facts?: Facts][]) {
   await empty();
@@ -51,7 +51,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   Object.assign(phone, { access: 'all', send: server.receive, receive: () => {} });
   phone.uploads.clear();
-  Object.assign(server, { memories: new Map(), refuse: new Map(), asked: [], online: true, loggedIn: true, deleted: false, room: 500 });
+  Object.assign(server, { memories: new Map(), trips: new Map(), refuse: new Map(), asked: [], online: true, loggedIn: true, deleted: false, room: 500 });
   Object.assign(mockSettings, { account: { id: 'u1' }, autoUpload: true, uploadKeptUntil: 0, uploadOnMobile: false });
   await changePhone();
 });
@@ -75,7 +75,7 @@ test('on a new phone the memories come back, with their places and pictures', as
   // Nothing goes back, and a second look adds nothing.
   await exchange('wifi');
   expect(await dots()).toHaveLength(2);
-  expect(server.asked.filter(name => !/^(memories|open)/.test(name))).toEqual([]);
+  expect(server.asked.filter(name => !/^(memories|trips|areas|open)/.test(name))).toEqual([]);
 });
 
 test('the same photo on the phone shows once, whichever is first', async () => {
@@ -141,9 +141,8 @@ test('a change on the other phone arrives, unless this phone has a newer one', a
   server.refuse.set('change', 'failed');
   await setPlace([second], { lat: 48.85, lng: 2.35 });
   await exchange('wifi');
-  // The trips are not in the account yet, so the choice on this phone stays.
-  expect(await rows('SELECT my_lat, my_trip, changes FROM items JOIN kept ON item_id = id ORDER BY taken_at')).toEqual([{ my_lat: 1, my_trip: trip, changes: 0 }, { my_lat: 48.85, my_trip: null, changes: 1 }]);
-  await exchange('wifi');
+  // The account refused the first time. It hears about it again in the same round.
+  expect(await rows('SELECT my_lat, my_trip, changes FROM items JOIN kept ON item_id = id ORDER BY taken_at')).toEqual([{ my_lat: 1, my_trip: trip, changes: 0 }, { my_lat: 48.85, my_trip: null, changes: 0 }]);
   expect(memories().map(({ my_lat }) => my_lat)).toEqual([1, 48.85]);
 });
 

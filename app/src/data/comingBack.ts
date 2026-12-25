@@ -3,10 +3,11 @@ import { Failure, read, Stop, type Check } from './answers';
 import { database, write } from './database';
 import { joinMemories } from './joining';
 import { changed } from './photos';
-import { isAccountThere, openFiles, readMemories, type AccountMemory } from './server';
+import { isAccountThere, openFiles, readAccountAreas, readAccountTrips, readMemories, type AccountMemory } from './server';
+import { isSomethingGone, takeTripsAndAreas } from './tripsAndAreas';
 
-// Brings memories from the account to this phone: first the list, then the small pictures. The full photo or video
-// comes only when the user opens it.
+// Brings what is in the account to this phone: first the hidden areas, the trips and the list of memories together, and
+// then the small pictures. The full photo or video comes only when the user opens it.
 
 type Mine = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; my_trip: number | null };
 type Here = Mine & { item_id: number; memory_id: string; preview: string; phone_id: string | null; uploaded_at: number | null; changes: number; video: number };
@@ -15,15 +16,25 @@ const HERE = 'SELECT item_id, memory_id, preview, phone_id, uploaded_at, changes
 /** Adds what is new in the account, changes what was changed on another phone, and takes away what was removed there. */
 export async function readAccount(check: Check) {
   const memories = await read(await readMemories());
+  // These come later than the memories, so no memory can be in a trip or a hidden area that is not in here.
+  const [trips, hidden_areas] = await Promise.all([readAccountTrips(), readAccountAreas()]);
+  const lists = { trips: await read(trips), hidden_areas: await read(hidden_areas) };
   check();
   const known = new Set(memories.map(({ id }) => id));
   const isGone = ({ uploaded_at, memory_id }: Here) => uploaded_at != null && !known.has(memory_id);
   // An account that was deleted a moment ago looks empty. Then the memories on this phone must stay.
-  if ((await (await database()).getAllAsync<Here>(HERE)).some(isGone)) await read(await isAccountThere());
+  const db = await database();
+  if ((await db.getAllAsync<Here>(HERE)).some(isGone) || (await isSomethingGone(db, lists))) await read(await isAccountThere());
   check();
 
   const previews: string[] = [];
+  // All of it at once, so nothing from a hidden area ever shows.
   const news = await write(async txn => {
+    let others = await takeTripsAndAreas(txn, lists);
+    const tripIds = new Map((await txn.getAllAsync<{ id: number; account_id: string }>('SELECT id, account_id FROM trips')).map(({ id, account_id }) => [account_id, id]));
+    /** As in items: 0 for no trip, and empty when the date decides. */
+    const tripOf = ({ my_trip, no_trip }: AccountMemory) => (no_trip ? 0 : tripIds.get(my_trip ?? '') ?? null);
+    const isOther = (row: Here, memory: AccountMemory) => MINE.some(name => row[name] !== memory[name]) || row.my_trip !== tripOf(memory) || row.video !== videoOf(row, memory);
     const here = await txn.getAllAsync<Here>(HERE);
     // The user can have removed one a moment ago.
     const skip = new Set([...here.map(({ memory_id }) => memory_id), ...(await txn.getAllAsync<{ id: string }>('SELECT id FROM removed')).map(({ id }) => id)]);
@@ -33,20 +44,19 @@ export async function readAccount(check: Check) {
         `INSERT INTO items (video, taken_at, width, height, seconds, lat, lng, town_id, town, my_lat, my_lng, my_town_id, my_town, my_trip, unreadable, is_new)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
         Number(memory.video), memory.taken_at && Date.parse(memory.taken_at), memory.width, memory.height, memory.seconds,
-        memory.lat, memory.lng, memory.town_id, memory.town, memory.my_lat, memory.my_lng, memory.my_town_id, memory.my_town, memory.no_trip ? 0 : null,
+        memory.lat, memory.lng, memory.town_id, memory.town, memory.my_lat, memory.my_lng, memory.my_town_id, memory.my_town, tripOf(memory),
       );
       await txn.runAsync("INSERT INTO kept (item_id, kept_at, preview, memory_id, uploaded_at, account_bytes) VALUES (?, ?, '', ?, ?, ?)", lastInsertRowId, Date.parse(memory.kept_at), memory.id, Date.now(), memory.bytes);
     }
 
     const byId = new Map(memories.map(memory => [memory.id, memory]));
-    let others = 0;
     for (const row of here) {
       const memory = byId.get(row.memory_id);
       // What the user did on this phone, and the account does not know yet, wins.
       if (memory && row.uploaded_at != null && !row.changes && isOther(row, memory)) {
         await txn.runAsync(
           'UPDATE items SET my_lat = ?, my_lng = ?, my_town_id = ?, my_town = ?, my_trip = ?, video = ? WHERE id = ?',
-          memory.my_lat, memory.my_lng, memory.my_town_id, memory.my_town, tripOf(row, memory), videoOf(row, memory), row.item_id,
+          memory.my_lat, memory.my_lng, memory.my_town_id, memory.my_town, tripOf(memory), videoOf(row, memory), row.item_id,
         );
         // It came from the account, so there is nothing to tell.
         await txn.runAsync('UPDATE kept SET changes = 0 WHERE item_id = ?', row.item_id);
@@ -67,13 +77,9 @@ export async function readAccount(check: Check) {
   await deletePreviews(previews);
 }
 
-/** The account knows only that a photo was taken out of its trip. The trips themselves are on each phone. */
-const tripOf = ({ my_trip }: Mine, { no_trip }: AccountMemory) => (no_trip ? 0 : my_trip === 0 ? null : my_trip);
 /** When only a picture of a video was left, the account has a picture. */
 const videoOf = ({ phone_id, video }: Here, memory: AccountMemory) => (phone_id ? video : Number(memory.video));
-const isOther = (row: Here, memory: AccountMemory) =>
-  row.my_lat !== memory.my_lat || row.my_lng !== memory.my_lng || row.my_town_id !== memory.my_town_id || row.my_town !== memory.my_town ||
-  row.my_trip !== tripOf(row, memory) || row.video !== videoOf(row, memory);
+const MINE = ['my_lat', 'my_lng', 'my_town_id', 'my_town'] as const;
 
 /** An empty name would be the whole folder. */
 export const deletePreviews = (names: string[]) => Promise.all(names.filter(Boolean).map(name => PhotoIndex.deletePreview(name).catch(() => {})));

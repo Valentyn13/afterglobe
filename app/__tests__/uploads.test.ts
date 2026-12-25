@@ -46,7 +46,7 @@ beforeEach(async () => {
   phone.clear();
   phone.uploads.clear();
   phone.send = server.receive;
-  Object.assign(server, { memories: new Map(), refuse: new Map(), asked: [], online: true, loggedIn: true, room: 500 });
+  Object.assign(server, { memories: new Map(), trips: new Map(), refuse: new Map(), asked: [], online: true, loggedIn: true, room: 500 });
   Object.assign(mockSettings, { account: { id: 'u1' }, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null, uploadOnMobile: false });
   await (await database()).execAsync('DELETE FROM kept; DELETE FROM removed; DELETE FROM items; DELETE FROM library');
 });

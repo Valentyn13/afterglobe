@@ -114,6 +114,7 @@ public class PhotoIndexModule: Module {
     }
     AsyncFunction("deletePreview") { (name: String) async in
       try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
+      try? FileManager.default.removeItem(at: Self.mapPicture(of: name))
     }
 
     AsyncFunction("receivePreview") { (link: String, mobile: Bool) async throws -> String in
@@ -141,8 +142,7 @@ public class PhotoIndexModule: Module {
 
     AsyncFunction("mapPicture") { (file: String) async throws -> String in
       guard let from = URL(string: file) else { throw PhotoIndexError(message: "Not a file: \(file)") }
-      let name = from.deletingPathExtension().lastPathComponent
-      let to = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map/\(name).png")
+      let to = Self.mapPicture(of: from.lastPathComponent)
       if !FileManager.default.fileExists(atPath: to.path) { try Self.drawMapPicture(from, to: to) }
       return to.path
     }
@@ -425,6 +425,12 @@ public class PhotoIndexModule: Module {
   /// Small copies of phone photos, so lists open fast. They can always be made again.
   private static let pictures = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("pictures", isDirectory: true)
+
+  /// The picture on the globe that is made from a preview copy.
+  private static func mapPicture(of preview: String) -> URL {
+    let name = ((preview as NSString).lastPathComponent as NSString).deletingPathExtension
+    return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map/\(name).png")
+  }
 
   /// The small copies, and the slow motion videos that were made to play them.
   private static func temporaryFiles() -> [URL] {

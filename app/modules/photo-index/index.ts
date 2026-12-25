@@ -72,6 +72,7 @@ declare class PhotoIndexModule extends NativeModule<Events> {
   videoFile(id: string): Promise<string>;
   /** Makes a preview copy of a kept photo or video and returns its file name. */
   savePreview(id: string): Promise<string>;
+  /** Also deletes its picture on the globe. */
   deletePreview(name: string): Promise<void>;
   /** Gets the preview copy of a memory from a link, and returns its file name. Without `mobile` it never uses mobile data. */
   receivePreview(link: string, mobile: boolean): Promise<string>;

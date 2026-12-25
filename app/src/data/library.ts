@@ -6,7 +6,7 @@ import { database, PLACE } from './database';
 import { dayOf, formatDay, formatMonths } from './dates';
 import { count, type Used } from './limits';
 import { onGlobe, photoStatus, type Range } from './photos';
-import { useSettings } from './settings';
+import { getSettings, useSettings } from './settings';
 import { createStore } from './store';
 import { readTrips, tripAt, type TripWithItems } from './trips';
 import { text } from '../text';
@@ -181,6 +181,12 @@ export function formatDates(times: (number | null)[]) {
 
 const library = createStore(EMPTY);
 
+/** Until the account has answered for the first time, the app does not know which places the user has hidden. So it shows nothing before that. */
+function knowsAccount() {
+  const { account, accountRead } = getSettings();
+  return !!account && accountRead === account.id;
+}
+
 let reading = false;
 let again = false;
 
@@ -193,7 +199,7 @@ export async function refreshLibrary() {
     while (again) {
       again = false;
       const start = Date.now();
-      library.set(await readLibrary());
+      library.set(knowsAccount() ? await readLibrary() : EMPTY);
       if (photoStatus.get().reading) await new Promise<void>(resolve => setTimeout(resolve, Math.max(300, 3 * (Date.now() - start))));
     }
   } finally {

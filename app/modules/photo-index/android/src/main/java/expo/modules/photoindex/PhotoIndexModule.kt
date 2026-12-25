@@ -123,7 +123,10 @@ class PhotoIndexModule : Module() {
         "${UUID.randomUUID()}.jpg".also { write(open(Uri.parse(id), PREVIEW_SIZE), File(previews, it)) }
       }
     }
-    AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
+    AsyncFunction("deletePreview") { name: String ->
+      File(previews, File(name).name).delete()
+      mapPictureOf(File(name)).delete()
+    }
 
     AsyncFunction("receivePreview") Coroutine { link: String, mobile: Boolean ->
       withContext(Dispatchers.IO) { "${UUID.randomUUID()}.jpg".also { receive(URL(link), File(previews, it), mobile) } }
@@ -157,7 +160,7 @@ class PhotoIndexModule : Module() {
     AsyncFunction("mapPicture") Coroutine { file: String ->
       withContext(Dispatchers.IO) {
         val from = File(Uri.parse(file).path ?: throw PhotoIndexException("Not a file: $file"))
-        val to = File(context.cacheDir, "map/${from.nameWithoutExtension}.png")
+        val to = mapPictureOf(from)
         if (!to.exists()) write(drawMapPicture(from), to, Bitmap.CompressFormat.PNG)
         to.path
       }
@@ -176,6 +179,8 @@ class PhotoIndexModule : Module() {
       withContext(Dispatchers.IO) { sendFile(URL(link), File(Uri.parse(file).path!!), from.toLong(), bytes.toLong(), type, mobile) }
     }
   }
+
+  private fun mapPictureOf(preview: File) = File(context.cacheDir, "map/${preview.nameWithoutExtension}.png")
 
   private fun scan(scan: Int, from: Long, to: Long): Map<String, Any?> {
     // Taken before reading, so a photo saved during the scan is reported later, not lost.

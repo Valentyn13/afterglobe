@@ -10,11 +10,15 @@ import { Txt } from '../components/Txt';
 import { cleanEmail, CODE_LENGTH, deleteAccount, enterCode, logOut, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
 import { useLibrary } from '../data/library';
 import { getSettings, saveSettings } from '../data/settings';
+import { clashIn } from '../data/trips';
+import { notSaved, upload, uploadStatus } from '../data/uploads';
+import { globeView } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
 import { colors, TOUCH } from '../theme/theme';
 
 const words = text.account;
+const warn = (error: unknown) => console.warn('What is not saved could not be read', error);
 
 function ProblemText({ problem }: { problem?: Problem }) {
   if (!problem) return null;
@@ -180,17 +184,46 @@ export function CodeScreen({ navigation, route }: NativeStackScreenProps<RootPar
   );
 }
 
-/** Asks before logging out. After that, the log in screen opens by itself. See Navigation. */
+/** What is not in the account yet. It looks again after each step of uploading, because something can arrive while the user reads. Empty until it is known. */
+function useNotSaved() {
+  const status = uploadStatus.use();
+  const [left, setLeft] = useState<Awaited<ReturnType<typeof notSaved>>>();
+  // What only needs a moment of internet goes now.
+  useEffect(() => { upload().catch(warn); }, []);
+  useEffect(() => {
+    let current = true;
+    const show = (now: typeof left) => { if (current) setLeft(now); };
+    notSaved().then(show, error => {
+      warn(error);
+      // A warning too many is better than one too few.
+      show({ waiting: 0, lost: 0, changes: true });
+    });
+    return () => { current = false; };
+  }, [status]);
+  return left;
+}
+
+/** Asks before logging out, and warns when something would be lost. After that, the log in screen opens by itself. See Navigation. */
 export function LogOutSheet({ navigation }: NativeStackScreenProps<RootParams, 'LogOut'>) {
   const say = words.logOut;
+  const left = useNotSaved();
+  const { areas, trips } = useLibrary();
+  // A number would say how many are in hidden areas.
+  const quiet = areas.length > 0;
+  const { title, body } = left?.waiting ? say.waiting(left.waiting, left.lost, quiet) : left?.changes ? say.changes(!!clashIn(trips)) : say;
+  const warns = !!left && (left.waiting > 0 || left.changes);
+  const leave = () => {
+    globeView.set({ year: null, trip: null });
+    logOut();
+  };
   return (
     <BottomSheet
-      title={say.title}
-      body={say.body}
+      title={title}
+      body={body}
       onClose={navigation.goBack}
       footer={
         <View style={styles.buttons}>
-          <Button danger kind="quiet" title={say.button} onPress={logOut} />
+          <Button danger kind="quiet" disabled={!left} title={warns ? say.anyway : say.button} onPress={leave} />
           <Button title={say.keep} onPress={navigation.goBack} />
         </View>
       }

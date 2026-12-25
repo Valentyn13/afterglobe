@@ -87,7 +87,7 @@ The app must not ask for the phone's own location. The map package adds that per
 | `src/components` | Parts that screens share: buttons, sheets, tab bar, photo tiles |
 | `src/navigation` | Which screens exist and how they open |
 | `src/globe` | The Mapbox globe: groups, pictures, movement, adding older photos, and the messages after the first launch |
-| `src/data` | Saved settings, the login, the database, uploading kept memories and bringing them back from the account, finding photos on the phone, town names, and what the screens show |
+| `src/data` | Saved settings, the login, the database, uploading kept memories, trips and hidden areas and bringing them back from the account, finding photos on the phone, town names, and what the screens show |
 | `src/theme` | Colors, sizes and text styles |
 | `src/text.ts` | Every text in the app |
 | `src/dev` | Under Profile in development builds: example photos, a page with the counts in the database, and the page with all shared parts. Under Profile in every build, after tapping the version in Settings 7 times: 20,000 test photos, 500 test memories, the first launch again, and a log of how the globe started |

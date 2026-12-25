@@ -53,18 +53,24 @@ export type AccountMemory = {
   id: string; video: boolean; taken_at: string | null; kept_at: string; width: number; height: number; seconds: number; bytes: number;
   lat: number | null; lng: number | null; town_id: string | null; town: string | null;
 } & MemoryChange;
-const COLUMNS = 'id, video, taken_at, kept_at, width, height, seconds, bytes, lat, lng, town_id, town, my_lat, my_lng, my_town_id, my_town, no_trip';
+export type AccountTrip = { id: string; name: string; starts_at: string; ends_at: string | null };
+export type AccountArea = { id: string; name: string; lat: number; lng: number; meters: number };
 
-/** Everything the user has in the account. */
-export async function readMemories(): Promise<Answer<AccountMemory[]>> {
-  let data: AccountMemory[] = [];
+async function readRows<T>(request: () => PromiseLike<{ data: T[] | null; error: object | null; status: number }>): Promise<Answer<T[]>> {
+  let data: T[] = [];
   const answer = await tell(async () => {
-    const said = await supabase().from('memories').select(COLUMNS).not('uploaded_at', 'is', null);
+    const said = await request();
     data = said.data ?? [];
     return said;
   });
   return answer.problem === undefined ? { data } : answer;
 }
+
+/** Everything the user has kept in the account. */
+export const readMemories = () =>
+  readRows<AccountMemory>(() => supabase().from('memories').select('id, video, taken_at, kept_at, width, height, seconds, bytes, lat, lng, town_id, town, my_lat, my_lng, my_town_id, my_town, my_trip, no_trip').not('uploaded_at', 'is', null));
+export const readAccountTrips = () => readRows<AccountTrip>(() => supabase().from('trips').select('id, name, starts_at, ends_at'));
+export const readAccountAreas = () => readRows<AccountArea>(() => supabase().from('hidden_areas').select('id, name, lat, lng, meters'));
 
 /** `login` when the account was deleted. */
 export const isAccountThere = () =>
@@ -77,8 +83,18 @@ export const isAccountThere = () =>
 /** Links to see files. A memory without a link is gone. The user can be waiting for it, so it gives up sooner. */
 export const openFiles = (ids: string[], size: 'small' | 'original') => callServer<{ links: Record<string, string> }>('open-files', { ids, size }, 15_000);
 
-export type MemoryChange = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; no_trip: boolean };
+export type MemoryChange = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; my_trip: string | null; no_trip: boolean };
 /** It is fine when the memory is not in the account. */
 export const changeMemory = (id: string, change: MemoryChange) => tell(() => supabase().from('memories').update(change).eq('id', id));
-/** The server deletes its files too. */
-export const removeMemory = (id: string) => tell(() => supabase().from('memories').delete().eq('id', id));
+/** The server deletes the files of a memory too. */
+export const removeRow = (table: string, id: string) => tell(() => supabase().from(table).delete().eq('id', id));
+
+/** The database says this when there is already one with the same id. */
+const DOUBLE = '23505';
+/** Adds or changes a trip or a hidden area. */
+export const saveRow = (table: 'trips' | 'hidden_areas', id: string, row: Omit<AccountTrip | AccountArea, 'id'>, isNew: boolean) =>
+  tell(async () => {
+    const added = isNew ? await supabase().from(table).insert({ id, ...row }) : null;
+    // It can have arrived before, when only the answer was lost.
+    return added && added.error?.code !== DOUBLE ? added : supabase().from(table).update(row).eq('id', id);
+  });

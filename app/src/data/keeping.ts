@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import PhotoIndex from '../../modules/photo-index';
-import { database, queue, write } from './database';
+import { BY_HAND, database, queue, write } from './database';
 import { LIMITS, tooLong, type Used } from './limits';
 import { changed } from './photos';
 
@@ -77,6 +77,32 @@ async function save(id: number, phoneId: string) {
   if (preview) await PhotoIndex.deletePreview(preview).catch(() => {});
   return false;
 }
+
+/**
+ * Takes everything off this phone that is in the account. A photo on the phone becomes a normal phone photo again. What
+ * the user said about photos that are not kept was only ever here, so it stays.
+ */
+export const forgetAccount = () =>
+  inTurn(async () => {
+    const previews = await write(async txn => {
+      const kept = await txn.getAllAsync<{ preview: string }>('SELECT preview FROM kept');
+      await txn.execAsync(`
+        UPDATE items SET my_lat = NULL, my_lng = NULL, my_town_id = NULL, my_town = NULL, my_trip = NULL WHERE id IN (SELECT item_id FROM kept);
+        UPDATE items SET my_trip = NULL WHERE my_trip IN (SELECT id FROM trips);
+        DELETE FROM kept;
+        DELETE FROM items WHERE phone_id IS NULL AND NOT ${BY_HAND};
+        DELETE FROM trips;
+        DELETE FROM hidden_areas;
+        DELETE FROM removed;
+      `);
+      return kept.map(({ preview }) => preview).filter(Boolean);
+    });
+    changed();
+    await Promise.all(previews.map(preview => PhotoIndex.deletePreview(preview).catch(() => {})));
+    // Larger pictures from the account, and files that waited to be uploaded.
+    await PhotoIndex.clearTemporary();
+    await PhotoIndex.clearUploads([]);
+  });
 
 /** Takes it off the globe. The photo on the phone is never touched. */
 export const removeKept = (id: number) =>

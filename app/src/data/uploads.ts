@@ -3,9 +3,10 @@ import { Failure, read, Stop, type Check } from './answers';
 import { deletePreviews, readAccount, receivePictures } from './comingBack';
 import { database, NEW_ID, write } from './database';
 import { changed as photosChanged } from './photos';
-import { callServer, changeMemory, removeMemory, type Answer } from './server';
+import { callServer, changeMemory, removeRow, type Answer } from './server';
 import { getSettings, saveSettings } from './settings';
 import { createStore } from './store';
+import { tellTripsAndAreas } from './tripsAndAreas';
 
 // Sends kept memories to the account: first the server gives links, then the phone sends the files straight to the
 // storage, and only when the server has seen all of them, the memory counts as saved. Before that, each round looks for
@@ -70,14 +71,15 @@ type Part = { number: number; bytes: number; url: string };
 /** Null means that this file has arrived. */
 type Started = { id: string } & ({ uploaded: true } | { uploaded: false; part_size: number; small: Link | null; original: Link | { parts: Part[]; type: string } | null });
 
-type Place = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; my_trip: number | null };
+type Place = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; my_trip: number | null; /** The id of that trip in the account. */ trip: string | null };
 type Waiting = Place & {
-  item_id: number; memory_id: string; kept_at: number; preview: string; tries: number;
+  item_id: number; memory_id: string; kept_at: number; preview: string; tries: number; trip_waits: number;
   phone_id: string | null; video: number; taken_at: number | null; width: number; height: number; seconds: number;
   lat: number | null; lng: number | null; town_id: string | null; town: string | null;
 };
 
-const MINE = 'my_lat, my_lng, my_town_id, my_town, my_trip';
+const MINE = 'my_lat, my_lng, my_town_id, my_town, my_trip, iif(saved, account_id, NULL) AS trip';
+const KEPT = 'kept JOIN items ON items.id = item_id LEFT JOIN trips ON trips.id = my_trip';
 
 let running: Promise<void> | undefined;
 let again = false;
@@ -142,11 +144,13 @@ async function startWith(accountId: string) {
       await txn.runAsync("DELETE FROM kept WHERE preview = ''");
       await txn.runAsync('DELETE FROM items WHERE phone_id IS NULL AND id IN (SELECT value FROM json_each(?))', JSON.stringify(nothing.map(({ item_id }) => item_id)));
       await txn.runAsync(`UPDATE kept SET memory_id = ${NEW_ID}, uploaded_at = NULL, problem = NULL, tries = 0, changes = 0, account_bytes = NULL`);
+      for (const table of ['trips', 'hidden_areas']) await txn.runAsync(`UPDATE ${table} SET account_id = ${NEW_ID}, saved = 0, changes = 1`);
       await txn.runAsync('DELETE FROM removed');
     });
     photosChanged();
   }
-  saveSettings({ uploadedTo: accountId });
+  // The user can have logged out in the meantime.
+  if (getSettings().account?.id === accountId) saveSettings({ uploadedTo: accountId });
 }
 
 const nameOf = ({ item_id, kept_at }: Pick<Waiting, 'item_id' | 'kept_at'>) => `${item_id}-${Math.round(kept_at)}`;
@@ -176,7 +180,7 @@ async function round() {
     show({ waitsFor: noWifi && (await somethingWaits()) ? 'wifi' : null });
     if (noWifi) return;
     // The ones that failed before go last, so they never block the others.
-    const all = await db.getAllAsync<Waiting>(`SELECT item_id, memory_id, kept_at, preview, tries, phone_id, video, taken_at, width, height, seconds, lat, lng, town_id, town, ${MINE} FROM kept JOIN items ON items.id = item_id WHERE ${WAITING} ORDER BY tries, kept_at`, until());
+    const all = await db.getAllAsync<Waiting>(`SELECT item_id, memory_id, kept_at, preview, tries, phone_id, video, taken_at, width, height, seconds, lat, lng, town_id, town, ${MINE}, saved IS 0 AS trip_waits FROM ${KEPT} WHERE ${WAITING} ORDER BY tries, kept_at`, until());
     await PhotoIndex.clearUploads(all.map(nameOf));
     const next = all.find(({ item_id }) => !seen.has(item_id));
     if (!next) {
@@ -192,12 +196,23 @@ async function round() {
       const problem = FINAL.includes(error.message) ? error.message : next.tries + 1 >= TRIES ? 'failed' : null;
       console.warn('A memory could not be uploaded', error.message);
       await write(txn => txn.runAsync('UPDATE kept SET tries = tries + 1, problem = ? WHERE item_id = ? AND kept_at = ?', problem, next.item_id, next.kept_at));
+      // Its trip was deleted on another phone.
+      if (error.message === 'trip') look = again = true;
     }
     await news();
     show({ sending: null });
     check();
     await tellChanges(check);
   }
+}
+
+/** What would be lost when the user logs out now. `lost`: memories without the original on this phone. `changes`: only what the user changed or removed is missing. */
+export async function notSaved() {
+  const db = await database();
+  const memories = (await db.getFirstAsync<{ waiting: number; lost: number }>('SELECT count(*) AS waiting, coalesce(sum(phone_id IS NULL), 0) AS lost FROM kept JOIN items ON items.id = item_id WHERE uploaded_at IS NULL'))!;
+  const TOLD = ['kept WHERE uploaded_at IS NOT NULL AND changes > 0', 'trips WHERE changes > 0', 'hidden_areas WHERE changes > 0', 'removed'];
+  const { changes } = (await db.getFirstAsync<{ changes: number }>(`SELECT ${TOLD.map(from => `EXISTS (SELECT 1 FROM ${from})`).join(' OR ')} AS changes`))!;
+  return { ...memories, changes: !!changes };
 }
 
 /** Then there is no use in asking the account. */
@@ -213,8 +228,14 @@ async function receive(check: Check) {
       await readAccount(check);
       look = false;
       const { account, accountRead } = getSettings();
-      if (account && accountRead !== account.id) saveSettings({ accountRead: account.id });
+      if (account && accountRead !== account.id) {
+        saveSettings({ accountRead: account.id });
+        // Until now the screens waited. See library.ts.
+        photosChanged();
+      }
       await news();
+      // A trip that ended because of one from another phone, or what had to wait for a trip.
+      await tellChanges(check);
     }
     show({ comingWaitsFor: mayUseNow() ? null : 'wifi' });
     if (!(await receivePictures(check, mayUseNow, () => getSettings().uploadOnMobile, news)) && mayUseNow()) later();
@@ -226,8 +247,7 @@ async function receive(check: Check) {
 }
 
 const time = (at: number | null) => (at == null ? null : new Date(at).toISOString());
-/** The account does not know the trips yet, only that the user took a photo out of its trip. */
-const placeOf = ({ my_lat, my_lng, my_town_id, my_town, my_trip }: Place) => ({ my_lat, my_lng, my_town_id, my_town, no_trip: my_trip === 0 });
+const placeOf = ({ my_lat, my_lng, my_town_id, my_town, my_trip, trip }: Place) => ({ my_lat, my_lng, my_town_id, my_town, my_trip: trip, no_trip: my_trip === 0 });
 
 async function send(item: Waiting, check: Check) {
   const { item_id, kept_at, video, seconds, lat, lng, town_id, town, preview } = item;
@@ -253,9 +273,10 @@ async function send(item: Waiting, check: Check) {
   }));
   // Another phone can have kept the same file before. Then this is the same memory.
   const double = await write(async txn => {
-    const other = started.id !== item.memory_id && (item.my_lat != null || item.my_trip != null) ? 1 : 0;
+    // The account hears about a trip that it does not have yet when it has it.
+    const other = item.trip_waits || (started.id !== item.memory_id && (item.my_lat != null || item.my_trip != null)) ? 1 : 0;
     const { changes } = await txn.runAsync(`UPDATE kept SET memory_id = ?, changes = changes + ? WHERE ${mine}`, started.id, other, item_id, kept_at);
-    if (!changes) await txn.runAsync('INSERT OR IGNORE INTO removed SELECT ? WHERE NOT EXISTS (SELECT 1 FROM kept WHERE memory_id = ?)', started.id, started.id);
+    if (!changes) await txn.runAsync('INSERT OR IGNORE INTO removed (id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM kept WHERE memory_id = ?)', started.id, started.id);
     // It came back from the account too, and the app did not see that it is the same. Here is the photo itself, so this one stays.
     const twice = changes ? await txn.getFirstAsync<{ item_id: number; preview: string }>('SELECT item_id, preview FROM kept JOIN items ON items.id = item_id WHERE memory_id = ? AND item_id != ? AND phone_id IS NULL AND account_bytes IS NOT NULL', started.id, item_id) : null;
     if (!twice) return null;
@@ -317,15 +338,16 @@ async function tellChanges(check: Check) {
     check();
     return true;
   };
-  for (const { id } of await db.getAllAsync<{ id: string }>('SELECT id FROM removed')) {
-    if (!(await told(await removeMemory(id)))) continue;
+  for (const { id, what } of await db.getAllAsync<{ id: string; what: string }>('SELECT id, what FROM removed')) {
+    if (!(await told(await removeRow(what, id)))) continue;
     await write(async txn => {
       await txn.runAsync('DELETE FROM removed WHERE id = ?', id);
       // Now there can be room for one that did not fit.
       await txn.runAsync("UPDATE kept SET problem = NULL WHERE problem = 'full'");
     });
   }
-  const changed = await db.getAllAsync<Place & { item_id: number; memory_id: string; changes: number }>(`SELECT item_id, memory_id, changes, ${MINE} FROM kept JOIN items ON items.id = item_id WHERE changes > 0 AND uploaded_at IS NOT NULL`);
+  await tellTripsAndAreas(told);
+  const changed = await db.getAllAsync<Place & { item_id: number; memory_id: string; changes: number }>(`SELECT item_id, memory_id, kept.changes, ${MINE} FROM ${KEPT} WHERE kept.changes > 0 AND uploaded_at IS NOT NULL AND saved IS NOT 0`);
   for (const item of changed) {
     if (!(await told(await changeMemory(item.memory_id, placeOf(item))))) continue;
     // The user can have changed it again in the meantime.

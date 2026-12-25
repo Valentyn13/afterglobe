@@ -3,7 +3,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Fade } from '../components/Fade';
-import { EmptyState } from '../components/Messages';
+import { EmptyState, Notice } from '../components/Messages';
 import { PhotoGrid } from '../components/PhotoGrid';
 import { PhotoImage } from '../components/PhotoImage';
 import { Press } from '../components/Press';
@@ -16,7 +16,7 @@ import { useRoom, useSameTop, WIDEST } from '../components/useRoom';
 import { formatMonths } from '../data/dates';
 import { group, pictureOf, useLibrary, type Item, type KeptPlace, type Picture } from '../data/library';
 import { useSettings } from '../data/settings';
-import { formatTrip } from '../data/trips';
+import { clashIn, formatTrip } from '../data/trips';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
 
@@ -32,6 +32,7 @@ export function MemoriesScreen() {
   const { keptPhotos, keptVideos, places } = useLibrary();
   const { sending, quiet, waitsFor, coming, comingWaitsFor } = useUploadCounts();
   const { account, accountRead } = useSettings();
+  const looking = !!account && accountRead !== account.id;
   const [by, setBy] = useState<By>('places');
   const columns = sideways ? 2 : 1;
   const rows = useMemo(() => Array.from({ length: Math.ceil(places.length / columns) }, (_, i) => places.slice(i * columns, (i + 1) * columns)), [places, columns]);
@@ -54,12 +55,12 @@ export function MemoriesScreen() {
       </View>
     </View>
   );
-  if (by === 'trips') return <ByTrip header={header} bottom={bottom} />;
+  if (by === 'trips') return <ByTrip header={header} bottom={bottom} looking={looking} />;
   if (!places.length) {
     return (
       <TabScreen title={words.title}>
         <View style={styles.by}><Segments options={BY} selected={by} onSelect={setBy} /></View>
-        {account && accountRead !== account.id ? (
+        {looking ? (
           <EmptyState icon="images" {...words.looking} />
         ) : (
           <EmptyState icon="images" title={words.empty.title} body={words.empty.body} action={{ title: words.empty.button, onPress: () => navigate('Tabs', { screen: 'Globe' }) }} />
@@ -115,7 +116,7 @@ function CoverCard({ title, note, tag, cover, onPress }: { title: string; note: 
 }
 
 /** Also trips with nothing kept. The active one comes first. */
-function ByTrip({ header, bottom }: { header: React.ReactElement; bottom: number }) {
+function ByTrip({ header, bottom, looking }: { header: React.ReactElement; bottom: number; looking: boolean }) {
   const { navigate } = useNavigation();
   const { trips } = useLibrary();
   const { padding, sideways } = useRoom();
@@ -123,6 +124,7 @@ function ByTrip({ header, bottom }: { header: React.ReactElement; bottom: number
   const columns = sideways ? 2 : 1;
   const rows = Array.from({ length: Math.ceil(trips.length / columns) }, (_, i) => trips.slice(i * columns, (i + 1) * columns));
   const start = () => navigate('EditTrip', {});
+  const clash = clashIn(trips);
   return (
     <View style={styles.screen}>
       <FlatList
@@ -137,8 +139,14 @@ function ByTrip({ header, bottom }: { header: React.ReactElement; bottom: number
             {row.length < columns && <View style={styles.noPlace} />}
           </View>
         )}
-        ListHeaderComponent={<>{header}{trips.length > 0 && <View style={[styles.start, padding]}><Button kind="quiet" title={say.start} onPress={start} /></View>}</>}
-        ListEmptyComponent={<EmptyState icon="trip" title={say.empty.title} body={say.empty.body} action={{ title: say.start, onPress: start }} />}
+        ListHeaderComponent={
+          <>
+            {header}
+            {clash && <View style={[styles.start, padding]}><Notice icon="trip" {...say.twoPhones(clash[0].name, clash[1].name)} action={{ title: say.edit, onPress: () => navigate('EditTrip', { id: clash[0].id }) }} /></View>}
+            {trips.length > 0 && <View style={[styles.start, padding]}><Button kind="quiet" title={say.start} onPress={start} /></View>}
+          </>
+        }
+        ListEmptyComponent={looking ? <EmptyState icon="trip" {...words.looking} /> : <EmptyState icon="trip" title={say.empty.title} body={say.empty.body} action={{ title: say.start, onPress: start }} />}
         initialNumToRender={5}
         windowSize={7}
         contentContainerStyle={[styles.trips, { paddingBottom: bottom }]}

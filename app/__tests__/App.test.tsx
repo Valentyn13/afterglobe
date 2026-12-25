@@ -33,10 +33,14 @@ jest.mock('@supabase/supabase-js', () => {
   const others: object[] = [];
   const all = async () => {
     const db = await require('../src/data/database').database();
-    const here = await db.getAllAsync("SELECT memory_id AS id, video, my_lat, my_lng, my_town_id, my_town, my_trip IS 0 AS no_trip FROM kept JOIN items ON items.id = item_id WHERE uploaded_at IS NOT NULL");
+    const here = await db.getAllAsync("SELECT memory_id AS id, video, my_lat, my_lng, my_town_id, my_town, iif(saved, account_id, NULL) AS my_trip, my_trip IS 0 AS no_trip FROM kept JOIN items ON items.id = item_id LEFT JOIN trips ON trips.id = my_trip WHERE uploaded_at IS NOT NULL");
     return { data: [...here.filter(({ id }: { id: string }) => !others.some(other => (other as { id: string }).id === id)), ...others], error: null, status: 200 };
   };
-  return { auth, functions, others, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions, from: () => ({ update: done, delete: done, select: () => ({ not: all }) }) }) };
+  /** A test can give its own `answer` for all of these. */
+  const lists: Record<string, any> = { trips: `SELECT account_id AS id, name, strftime('%FT%H:%M:%fZ', "from" / 1000.0, 'unixepoch') AS starts_at, strftime('%FT%H:%M:%fZ', until / 1000.0, 'unixepoch') AS ends_at FROM trips WHERE saved`, hidden_areas: 'SELECT account_id AS id, name, lat, lng, meters FROM hidden_areas WHERE saved' };
+  const select = (table: string) => (lists.answer ? lists.answer() : table === 'memories' ? { not: all } : require('../src/data/database').database().then((db: any) => db.getAllAsync(lists[table])).then((data: object[]) => ({ data, error: null, status: 200 })));
+  const insert = async () => ({ error: null, status: 201 });
+  return { auth, functions, others, lists, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions, from: (table: string) => ({ update: done, delete: done, insert, select: () => select(table) }) }) };
 });
 jest.mock('@rnmapbox/maps', () => ({
   __esModule: true,
@@ -1838,6 +1842,8 @@ describe('a phone on its side', () => {
 
 describe('the account', () => {
   const server: Record<'signInWithOtp' | 'verifyOtp' | 'signOut' | 'getSession', jest.Mock> = require('@supabase/supabase-js').auth;
+  const { lists } = require('@supabase/supabase-js');
+  const { photoStatus } = require('../src/data/photos') as typeof import('../src/data/photos');
   const field = (name: string) => app.root.findAll(item => typeof item.props.onChangeText === 'function' && item.props.accessibilityLabel === name).pop()!;
   const type = async (name: string, typed: string) => {
     act(() => { field(name).props.onChangeText(typed); });
@@ -1975,7 +1981,7 @@ describe('the account', () => {
     expect(page()).toContain('before@example.com');
   });
 
-  test('logging out asks first, and the memories are there again after logging in', async () => {
+  test('logging out asks first, and the photos of the phone are there again after logging in', async () => {
     await open({});
     const before = dots();
     tap('Profile', 'Settings', 'Log out');
@@ -2004,6 +2010,69 @@ describe('the account', () => {
     warn.mockRestore();
     expect(titles()[0]).toBe('Afterglobe');
     expect(getSettings().account?.email).toBe('again@example.com');
+    expect(dots()).toBe(before);
+  });
+
+  test('logging out warns when something would be lost', async () => {
+    await open({});
+    const sql = async (order: string) => (await require('../src/data/database').database()).execAsync(order);
+    const { keepAll } = require('../src/data/keeping') as typeof import('../src/data/keeping');
+    const { id } = await (await require('../src/data/database').database()).getFirstAsync('SELECT id FROM items WHERE phone_id IS NOT NULL AND lat IS NOT NULL');
+    await act(async () => { await keepAll([id]); });
+    await wait();
+    // The account refuses it until the user does something.
+    await sql("UPDATE kept SET uploaded_at = NULL, problem = 'full' WHERE item_id = (SELECT max(item_id) FROM kept)");
+    tap('Profile', 'Settings', 'Log out');
+    await wait();
+    expect(page()).toContain('1 memory is not uploaded');
+    expect(page()).toContain('If you log out now, you lose it from your globe.');
+    expect(() => button('Log out anyway')).not.toThrow();
+    // It is uploaded while the user reads.
+    await sql('UPDATE kept SET problem = NULL');
+    act(() => photoStatus.set({ version: photoStatus.get().version + 1 }));
+    await wait();
+    expect(page()).toContain('Log out?');
+    expect(() => button('Log out anyway')).toThrow();
+    tap('Stay logged in');
+    // With hidden areas there is no number.
+    await act(() => saveArea({ name: 'Far', lat: 1, lng: 1, meters: 200 }));
+    await wait();
+    await sql("UPDATE kept SET uploaded_at = NULL, problem = 'full' WHERE item_id = (SELECT max(item_id) FROM kept)");
+    tap('Log out');
+    await wait();
+    expect(page()).toContain('Some memories are not uploaded');
+    await sql('UPDATE kept SET problem = NULL');
+    await act(() => sql('DELETE FROM hidden_areas'));
+    await wait();
+  });
+
+  test('when the app is closed while logging out, it goes on the next time', async () => {
+    const rows = async () => (await require('../src/data/database').database()).getFirstAsync('SELECT (SELECT count(*) FROM kept) + (SELECT count(*) FROM trips) AS n');
+    await open({});
+    await act(async () => { await (require('../src/data/trips') as typeof import('../src/data/trips')).saveTrip({ name: 'Italy', from: 1000, until: 2000 }); });
+    expect((await rows()).n).toBeGreaterThan(1);
+    act(() => app.unmount());
+    await open({ account: null, accountRead: null, leaving: true });
+    expect(await rows()).toEqual({ n: 0 });
+    expect(getSettings()).toMatchObject({ leaving: false, uploadedTo: null });
+  });
+
+  test('after logging in, nothing shows until the account has answered', async () => {
+    await open({});
+    const before = dots();
+    expect(before).toBeGreaterThan(0);
+    act(() => app.unmount());
+    lists.answer = async () => ({ data: null, error: { message: 'busy' }, status: 500 });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await open({ accountRead: null });
+    expect(page()).toContain('Looking in your account');
+    expect(sources()).toHaveLength(0);
+    delete lists.answer;
+    // It asks again by itself.
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    await wait();
+    warn.mockRestore();
+    expect(page()).not.toContain('Looking in your account');
     expect(dots()).toBe(before);
   });
 

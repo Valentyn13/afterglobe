@@ -42,11 +42,14 @@ export function GlobeScreen() {
   const aboveTabs = useTabBarSpace() - 10;
   const bottom = rule ? EDGE : aboveTabs;
   const { navigate } = useNavigation();
-  const { showPhonePhotos, look, uploadOnMobile } = useSettings();
+  const { showPhonePhotos, look, uploadOnMobile, account, accountRead } = useSettings();
   const library = useLibrary();
   const { placing, reading } = photoStatus.use();
   const { failed, trip: chosen } = globeView.use();
   const trip = library.trips.find(({ id }) => id === chosen);
+  const gone = chosen != null && library.version >= 0 && !trip;
+  // It was deleted, maybe on another phone. Otherwise the globe would show nothing.
+  useEffect(() => { if (gone) globeView.set({ trip: null }); }, [gone]);
   const active = library.trips.find(({ until }) => until == null);
   // The numbers are about what is on the globe.
   const unplaced = trip ? trip.items.filter(({ lat }) => lat == null).length : library.unplaced.length;
@@ -86,6 +89,7 @@ export function GlobeScreen() {
         <View pointerEvents="box-none" style={styles.notices}>
           {offline && <Notice icon="noInternet" title={text.noInternet.title} body={sending ? text.noInternet.waiting(quiet ? null : sending, uploadOnMobile) : text.noInternet.body} />}
           {failed && <Notice kind="error" {...words.mapFailed} />}
+          {account && accountRead !== account.id && <Notice icon="waiting" title={text.memories.looking.title} body={offline ? words.lookingOffline : words.looking} />}
           {placing && reading && <ProgressNotice title={words.placing} {...reading} quiet={library.areas.length > 0} />}
           <AddedNotice />
           <LandingNotice />

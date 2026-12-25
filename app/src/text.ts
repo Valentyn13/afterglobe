@@ -51,8 +51,24 @@ export const text = {
     send: 'Send code',
     sending: 'Sending…',
     code: { title: 'Check your email', body: (email: string) => `We sent a 6-digit code to\n${email}`, label: '6-digit code', wait: (left: string) => `Send a new code in ${left}`, again: 'Send a new code', sent: 'We sent a new code. The old one no longer works.', confirm: 'Confirm', checking: 'Checking…' },
-    // Later: the memories leave the phone and come back at the next login, with a warning when something is not uploaded.
-    logOut: { title: 'Log out?', body: 'Your memories stay on this phone, and uploading stops. To see them again, log in with a code sent to your email.', button: 'Log out', keep: 'Stay logged in' },
+    logOut: {
+      title: 'Log out?',
+      body: 'Your memories, trips and hidden areas leave this phone. They stay in your account and come back when you log in again. The photos on your phone stay.',
+      button: 'Log out',
+      anyway: 'Log out anyway',
+      keep: 'Stay logged in',
+      /** `lost`: this many have no original on this phone. `quiet`: no numbers, because they would say how many are in hidden areas. */
+      waiting: (n: number, lost: number, quiet: boolean) => {
+        const them = n === 1 && !quiet ? 'it' : 'them';
+        const gone = !lost ? 'The originals stay on your phone.' : lost === n ? `The original${them === 'it' ? ' is' : 's are'} not on this phone, so you cannot get ${them} back.` : `${quiet ? 'Some' : lost.toLocaleString('en')} of them ${lost === 1 && !quiet ? 'has' : 'have'} no original on this phone, so you cannot get ${lost === 1 && !quiet ? 'it' : 'those'} back.`;
+        return { title: `${quiet ? 'Some memories are' : count(n, 'memory is', 'memories are')} not uploaded`, body: `If you log out now, you lose ${them} from your globe. ${gone} To upload ${them} first, open Memories.` };
+      },
+      /** `clash`: two trips have the same days, so the account has only one of them. */
+      changes: (clash: boolean) => ({
+        title: 'Not everything is saved',
+        body: `Your last changes, for example to a trip or a place, are not in your account yet. If you log out now, you lose them. ${clash ? 'Two of your trips have the same days. Change one of them in Memories, Trips.' : 'They are saved as soon as you are online.'}`,
+      }),
+    },
     delete: { title: 'Delete your account?', /** `lost`: some memories are not in the photos of this phone. */ body: (lost: boolean) => `Your account and everything we uploaded are deleted for good. ${lost ? 'Of memories without the original on this phone, only a small picture stays here' : 'Your memories stay on this phone'}. To see them again, you need a new account.`, button: 'Delete account', busy: 'Deleting…', keep: 'Keep my account' },
     problems: {
       email: 'Check the email address.',
@@ -119,6 +135,9 @@ export const text = {
     /** After the name of a town, for a group with memories from several towns: "Lviv and more". */
     andMore: 'and more',
     placing: 'Placing your photos',
+    /** After logging in, until the account has answered. */
+    looking: 'Your globe opens in a moment.',
+    lookingOffline: 'Your globe opens when you are online.',
     of: (done: number, total: number) => `${done.toLocaleString('en')} of ${total.toLocaleString('en')}`,
     mapFailed: { title: 'The map did not load', body: 'Your photos are fine. Close the app and open it again.' },
   },
@@ -226,6 +245,8 @@ export const text = {
     },
     seeGlobe: 'See on the globe',
     edit: 'Edit',
+    /** When the user made them on two phones without the internet. */
+    twoPhones: (one: string, other: string) => ({ title: `${one} and ${other} have some of the same days`, body: 'Trips cannot overlap. Until you change one of them, only one is in your account.' }),
     editLabel: 'Edit this trip',
     choose: 'Choose',
     chooseLabel: 'Choose photos for another trip',
@@ -304,7 +325,7 @@ export const text = {
     keptWhen: (kept: number, when: string) => `${kept} kept, ${when}`,
     empty: { title: 'Nothing kept yet', body: 'Keep a photo you love, and its place on the globe lights up.', button: 'Go to the globe' },
     /** On a new phone, until the account has answered. */
-    looking: { title: 'Looking in your account', body: 'The memories you kept before will show here.' },
+    looking: { title: 'Looking in your account', body: 'What you saved before will show here.' },
   },
 
   profile: {
@@ -488,7 +509,7 @@ export const text = {
     edit: { new: 'Hide an area', change: 'Change area', name: 'Name', example: 'Name, for example Home', sizes: 'Size, from the middle to the edge', hint: 'Move the map until the circle covers the place.', save: 'Hide this area', saveChange: 'Save', remove: 'Remove', failed: 'This could not be saved' },
     remove: { title: (name: string) => `Show “${name}” again?`, body: 'The area is removed from this list. Photos and videos from there show in Afterglobe again.', button: 'Remove the area', keep: 'Keep it hidden' },
   },
-  // Everything here must be true for the app as it is now. Check it again when trips and hidden areas are in the account.
+  // Everything here must be true for the app as it is now.
   help: {
     title: 'Help and support',
     parts: [
@@ -560,21 +581,26 @@ export const text = {
         title: 'What if I delete the app or change my phone?',
         body: {
           ios: [
-            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back. Before that, look in Memories if something still waits to be uploaded.',
-            'Your trips and hidden areas are only on this iPhone, and are deleted with the app. They come back only when you set up an iPhone from a backup. The photos on your iPhone stay.',
+            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back, and so do your trips and hidden areas. Before that, look in Memories if something still waits to be uploaded.',
+            'The photos on your iPhone stay. For photos that you did not keep, a place or trip that you chose yourself is only on this iPhone, and is deleted with the app.',
           ],
           android: [
-            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back. Before that, look in Memories if something still waits to be uploaded.',
-            'Your trips and hidden areas are only on this phone, and are deleted with the app. Afterglobe is not in the Google backup of your phone. The photos on your phone stay.',
+            'Install Afterglobe and log in with the same email. Everything that was uploaded comes back, and so do your trips and hidden areas. Before that, look in Memories if something still waits to be uploaded.',
+            'The photos on your phone stay. For photos that you did not keep, a place or trip that you chose yourself is only on this phone, and is deleted with the app.',
           ],
         },
       },
       {
         title: 'Can I use two phones?',
         body: [
-          'Yes. Log in with the same email on both. What you keep, move or remove on one phone changes on the other the next time you open Afterglobe there.',
-          'When the photo itself is on the phone too, Afterglobe recognizes it, so it shows only once. Trips and hidden areas are not on the other phone.',
+          'Yes. Log in with the same email on both. What you keep, move or remove on one phone changes on the other the next time you open Afterglobe there. Your trips and hidden areas are the same on both, too.',
+          'When the photo itself is on the phone too, Afterglobe recognizes it, so it shows only once.',
+          'Trips cannot overlap. If you make two with the same days, one on each phone, Memories asks you to change one of them.',
         ],
+      },
+      {
+        title: 'What happens when I log out?',
+        body: ['Your memories, trips and hidden areas leave this phone, and stay in your account. They come back when you log in again. If something is not uploaded yet, Afterglobe tells you before you log out. The photos on your phone stay.'],
       },
     ] as Part[],
   },
@@ -584,16 +610,21 @@ export const text = {
       {
         title: 'Only what you keep is uploaded',
         body: [
-          'All other photos and videos stay on your phone, and so do the places where you took them. Your trips and your hidden areas are saved only inside the app, too.',
-          'When you keep a photo or video, the file goes to your account. With it go its date, its place, the name of the town, and another place if you chose one. The file of a photo does not change, so it can hold more, such as the model of your camera.',
+          'All other photos and videos stay on your phone, and so do the places where you took them.',
+          'When you keep a photo or video, the file goes to your account. With it go its date, its place, the name of the town, and another place or a trip if you chose one. The file of a photo does not change, so it can hold more, such as the model of your camera.',
           'When you take it off your globe, it is deleted from your account too.',
         ],
       },
       {
+        title: 'Your trips and hidden areas',
+        body: ['They are saved in your account too, so they are the same on every phone. Of a trip, that is its name and its days. Of a hidden area, it is its name, its size and where it is on the map.'],
+      },
+      {
         title: 'Where your memories are',
         body: [
-          'The photos and videos are saved at Cloudflare, in the European Union. The list of them, with dates and places, is saved at Supabase, in Ireland. Both see your internet address when your phone sends or opens something.',
-          'Only someone who is logged in to your account can open them in Afterglobe. They are not locked with a key that only you have, so the people who run Afterglobe could open them too.',
+          'The photos and videos are saved at Cloudflare, in the European Union. The list of them, with dates and places, is saved at Supabase, in Ireland, together with your trips and hidden areas. Both see your internet address when your phone sends or opens something.',
+          'Only someone who is logged in to your account can open them in Afterglobe. They are not locked with a key that only you have, so the people who run Afterglobe could open them too, and see where your hidden areas are.',
+          'When you log out, your memories, trips and hidden areas leave the phone, and stay in your account.',
         ],
       },
       {
@@ -601,7 +632,7 @@ export const text = {
         body: [
           'Your account has your email address and the times when you logged in. They are saved at Supabase, in Ireland.',
           'When you log in, your email address goes to Resend, which sends you the code. Supabase also sees your internet address.',
-          'You can delete your account in Settings. Everything that was uploaded is deleted with it. Supabase and Resend can keep their own records of what they did for some time after that.',
+          'You can delete your account in Settings. Everything in it is deleted too. Supabase and Resend can keep their own records of what they did for some time after that.',
         ],
       },
       {

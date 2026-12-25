@@ -1,5 +1,6 @@
 import { FunctionRegion, type AuthError } from '@supabase/supabase-js';
 import type { text } from '../text';
+import { forgetAccount } from './keeping';
 import { supabase } from './server';
 import { getSettings, saveSettings, type Settings } from './settings';
 
@@ -55,18 +56,33 @@ let leaving: Promise<void> | undefined;
 export async function enterCode(email: string, code: string): Promise<Problem | undefined> {
   // Logging out must not end the new login.
   await leaving;
+  // What the last user had must never go to the next account.
+  if (getSettings().leaving) await forget();
   const answer = await ask(() => supabase().auth.verifyOtp({ email, token: code, type: 'email' }));
   if (answer.problem) return answer.problem;
   const { user } = answer.data;
   if (!user) return 'other';
   last = undefined;
-  saveSettings({ account: { id: user.id, email: user.email ?? email } });
+  saveSettings({ account: { id: user.id, email: user.email ?? email }, leaving: false });
 }
 
-/** Logs out on this phone only, also without internet. The memories stay on the phone. Later they leave it, when they can come back at the next login, and the app warns first when something is not uploaded. */
-export const logOut = () => leave();
+/** Logs out on this phone only, also without internet. What is in the account leaves the phone, and comes back at the next login. The app has warned when something is not in the account. See LogOutSheet. */
+export function logOut() {
+  leave({ accountRead: null, leaving: true });
+  leaving = Promise.all([leaving, forget()]).then(() => {});
+}
 
-function leave(change?: Partial<Settings>) {
+/** The app can be closed in the middle of this. Then it goes on the next time. */
+async function forget() {
+  try {
+    await forgetAccount();
+    saveSettings({ leaving: false, uploadedTo: null, uploadKeptUntil: 0 });
+  } catch (error) {
+    console.warn('The memories did not leave this phone', error);
+  }
+}
+
+function leave(change: Partial<Settings>) {
   saveSettings({ ...change, account: null });
   leaving = supabase()
     .auth.signOut({ scope: 'local' })
@@ -75,7 +91,7 @@ function leave(change?: Partial<Settings>) {
     .catch(error => console.warn('Logging out did not finish', error));
 }
 
-/** Deletes the account for good, and starts the app from the beginning. The memories stay on the phone, as in logOut. */
+/** Deletes the account for good, and starts the app from the beginning. The memories stay on the phone, because there is no other place now where they are. */
 export async function deleteAccount(): Promise<Problem | undefined> {
   try {
     // Without a region it runs close to the user, which can be outside the EU.
@@ -96,6 +112,7 @@ export async function deleteAccount(): Promise<Problem | undefined> {
 
 /** After the login has ended, for example because the account is gone, the app asks to log in again. Without internet nothing changes. */
 export async function checkAccount() {
+  if (getSettings().leaving) leaving = forget();
   if (!getSettings().account) return;
   try {
     const { data, error } = await supabase().auth.getSession();
