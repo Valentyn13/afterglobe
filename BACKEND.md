@@ -2,64 +2,68 @@
 
 | | |
 |---|---|
-| **Status** | First plan. Nothing is built, and no accounts are created. |
-| **Date** | 24 December 2026 |
-| **Goes with** | [PRD.md](PRD.md) says how the app behaves. This file says how the backend works, and in which order we build it. |
+| **Status** | Built, and used by the app. Not tested on real phones yet. Section 14 says what is missing. |
+| **Date** | 25 December 2026. The first plan is from 24 December. |
+| **Goes with** | [PRD.md](PRD.md) says how the app behaves. This file says how the backend works, and what comes next. |
 
 ## 1. In short
 
 The app gets accounts, and what a user keeps is saved online. If they lose their phone, they log in on a new one and their globe comes back.
 
-- **Supabase** does the login and stores the data: places, dates and trips.
+- **Supabase** does the login and stores the data: places, dates, trips and hidden areas.
 - **Cloudflare R2** stores the photo and video files.
 - We have **no server of our own**. A few small functions at Supabase do the checks.
-- Only what the user keeps is uploaded. Nothing about other photos goes to our backend.
+- Of the photos and videos, only what the user keeps is uploaded. Nothing about the others goes to our backend.
 
 ## 2. What is decided
 
-**Decided by the app's owner on 24 December 2026**
+**Decided by the app's owner on 24 and 25 December 2026**
 
 | Topic | Decision |
 |---|---|
 | First users | The app's owner and their friends (beta). Then a public launch, maybe with a lot of users. |
 | Services | Supabase for accounts and data, Cloudflare for files |
-| Where it is stored | In the EU |
+| Where it is stored | In the EU. Supabase is in Ireland. |
+| Login with email | Only a 6-digit code, no password |
 | What is uploaded | Only what the user keeps, never the whole library |
 | When it is uploaded | Keeping a photo uploads it by itself. There is no separate sync button. |
+| Turning automatic upload off | A setting, on by default. When it is off, kept memories stay on the phone until the user taps **Upload**. |
+| Memories kept before the first login | They are uploaded without asking |
+| Hidden areas | Saved in the account. Otherwise photos taken at home would show again on a new phone. It means our database knows where the hidden area is, and the Privacy page says so. |
+| Trips | Saved in the account, also when nothing in them is kept |
+| Logging out | The account's memories, trips and hidden areas leave the phone and stay in the account. If something is not uploaded yet, the app warns first. |
+| Largest files | 100 MB per photo and 200 MB per video |
 | Sharing and the web version | Built later. The web version is also for sharing. |
 
-**Suggested, not decided yet.** The rest of this plan uses these. Each one can still change.
+**Suggested, not decided yet**
 
-| # | Topic | Suggestion |
-|---|---|---|
-| S1 | Own server | None, until a feature really needs one |
-| S2 | Memories kept before the first login | The app asks once: "You have 24 memories on this phone. Save them to your account?" |
-| S3 | Turning automatic upload off | A setting. Kept photos then stay on the phone until the user taps **Upload**. |
-| S4 | Hidden areas | Saved in the account. Otherwise photos taken at home would show again on a new phone. But it means our database knows where the hidden area is. |
-| S5 | Logging out | The account's memories leave the phone and stay in the account. If something is not uploaded yet, the app warns first. |
-| S6 | Photos that are only in Google Photos | Not in the beta. Help already explains how to download them first. |
+| Topic | Suggestion |
+|---|---|
+| Own server | None, until a feature really needs one. It is built this way. |
+| Photos that are only in Google Photos | Not in the beta. Help already explains how to download them first. |
+| Paid plan for users | Decide after the beta |
 
 ## 3. Who does what
 
 | Part | Work |
 |---|---|
 | **Phone** | Makes videos smaller (1080p), makes a small copy of every item, and sends the files straight to Cloudflare |
-| **Supabase login** | Email with a 6-digit code, Apple, Google |
+| **Supabase login** | Email with a 6-digit code. Apple and Google are not built yet. |
 | **Supabase database** | Knows what each user has kept. Its rules let a user see only their own data. |
-| **Our functions** | Short checks: start an upload, finish an upload, give a link to a file, remove, delete the account |
+| **Our functions** | Short checks: start an upload, finish an upload, give links to files, delete files, delete the account |
 | **Cloudflare R2** | Keeps the files. Nobody outside can open them without a temporary link from us. |
-| **Mail service** | Sends the login codes. Supabase's own mail is only for tests: 2 emails an hour, and only to the team. |
+| **Mail service** | Resend sends the login codes. Without our own web address, it sends them only to the app's owner. |
 
 Files never pass through our functions. This keeps the functions fast and cheap. A function has about 2 seconds of computing time, so heavy work such as converting videos is not possible there.
 
-The functions should run in Frankfurt, next to the database. By default they run close to the user, which can be outside the EU.
+The app asks for the functions in Ireland, next to the database. By default they would run close to the user, which can be outside the EU.
 
 ## 4. How an upload works
 
 1. The user taps **Keep**. The memory is on the globe at once, marked "waiting".
 2. When Wi-Fi is available, or mobile data if the user allowed it, the phone prepares the files: the original photo or the 1080p video, and a small copy.
 3. The phone asks our function to start. The function checks the login, the limits and the file size, and **reserves a place** in the account. It returns temporary upload addresses.
-4. The phone sends the files straight to Cloudflare. Large files go in pieces, so an interrupted upload continues with the missing pieces.
+4. The phone sends the files straight to Cloudflare. Files above 10 MB go in pieces, so an interrupted upload continues with the missing pieces.
 5. The phone says that it is finished. The function checks at Cloudflare that both files are complete.
 6. Only now does the app treat the memory as saved, and the "waiting" icon disappears.
 
@@ -70,9 +74,9 @@ The functions should run in Frankfurt, next to the database. By default they run
 | Case | What happens |
 |---|---|
 | The internet stops | The upload continues later. Cloudflare keeps unfinished pieces for 7 days. After that, this file starts again. |
-| The app is closed | The upload should continue in the background. **Not tested yet.** This is step 1 in section 10. |
+| The app is closed | The upload continues the next time the app is open. Uploading while the app is closed is **not built yet**. |
 | The original is only in iCloud | The phone downloads it first |
-| The original is gone from the phone | Only the small copy can be uploaded. The app says so before it uploads. |
+| The original is gone from the phone | Only the small copy can be uploaded |
 | The account became full on another phone | The function refuses. The memory stays on this phone, and the app explains why. |
 | The user removes it while it uploads | The upload stops, and the pieces are deleted |
 | An upload never finishes | Its reserved place becomes free after 7 days. The phone can ask for a new one. |
@@ -83,26 +87,22 @@ The functions should run in Frankfurt, next to the database. By default they run
 
 | Table | What is in it |
 |---|---|
-| **Users** | Made by Supabase: the email address, and whether they use Apple or Google |
-| **Memories** | Photo or video, date taken, size, length, the place in the file, the place the user chose, the trip, the file's fingerprint, whether the upload is finished, when it last changed |
-| **Trips** | Name, start, end. Only trips with at least one kept memory. |
-| **Hidden areas** | Name, middle and size (S4) |
+| **Users** | Made by Supabase: the email address and the times of the logins |
+| **Memories** | Photo or video, date taken, size, length, the place in the file, the place the user chose, the trip, the file's fingerprint, whether the upload is finished, when it last changed. The place includes the name of the town. |
+| **Trips** | Name, start and end of every trip |
+| **Hidden areas** | Name, middle and size |
 
 **At Cloudflare:** two files for each memory, the original and the small copy. File names are random and say nothing about the user, date or place.
 
-**Not on our backend:** photos that are not kept, trips with nothing kept, the periods the user added, the onboarding answers and the settings.
+**Not on our backend:** photos that are not kept and how many of them a trip has, the periods the user added, the onboarding answers and the settings.
+
+If the user chooses a place or a trip by hand for a photo that is **not kept**, this choice is only on that phone. Logging out removes the choice of a trip.
 
 **The fingerprint** is a short code calculated from the original file. The same file always gives the same code. This is how a photo kept on two phones is saved only once. It works only if both phones have exactly the same file.
 
-### What changes in the app's own database
+### The app's own database
 
-Today the app numbers its items 1, 2, 3 on each phone. Two phones would give the same number to different photos. So a new version of the app's database adds:
-
-- An id for each kept memory and trip that is the same on every phone.
-- The fingerprint, the upload state, and when the item last changed.
-- Which account the memory belongs to.
-
-Trips use numbers like this too. Nothing needs to change there yet: the same update can add the new ids later.
+The app numbers its items 1, 2, 3 on each phone, so two phones give the same number to different photos. That is why each kept memory, trip and hidden area also has an id that is the same on every phone. The phone also remembers what the account does not know yet, and which account its memories belong to.
 
 ## 6. Limits
 
@@ -110,48 +110,48 @@ Trips use numbers like this too. Nothing needs to change there yet: the same upd
 
 - The database counts and reserves places in one step. Two phones cannot use the same last place.
 - Items that are waiting count too. Removing one frees its place.
-- **The server cannot easily check the length of a video.** It gets the length from the phone. It can check the real file size, so we also set a largest size. Suggestion: 200 MB per video and 100 MB per photo. Test this with real files.
+- **The server cannot easily check the length of a video.** It gets the length from the phone. It can check the real file size, so there is also a largest size: 100 MB per photo and 200 MB per video. Test this with real files.
 
 ## 7. Removing and deleting
 
 | The user | What happens |
 |---|---|
-| **Removes a memory** | It disappears from the account at once, and a function deletes both files. If that fails, it tries again. The photo on the phone is never touched. |
-| **Logs out** | See S5 |
-| **Deletes the account** | Files, memories, trips, hidden areas and the login are deleted. Apple logins are also cancelled at Apple, which Apple asks for. |
+| **Removes a memory** | It disappears from the account at once, and a function deletes both files. If that fails, it tries again every hour. Each file is deleted a second time after 2 days, because a late upload could still arrive. The photo on the phone is never touched. |
+| **Logs out** | Memories, trips and hidden areas leave the phone and stay in the account. The app warns first if something is not uploaded. Photos on the phone are never touched. |
+| **Logs in again** | Everything comes back. The globe shows nothing until the hidden areas are on the phone, so their photos never show for a moment. |
+| **Deletes the account** | Files, memories, trips, hidden areas and the login are deleted. What is on the phone stays there. When there is a login with Apple, it must also be cancelled at Apple, which Apple asks for. |
 
 On the $25 plan, Supabase keeps daily copies of the database for 7 days, so deleted places and dates can stay in those copies for up to 7 days. The privacy policy must say this.
 
 ## 8. Two phones, one account
 
 - Both phones show all kept memories.
-- Moving, removing or changing something on one phone shows on the other the next time it is open with internet.
+- Trips and hidden areas are the same on both.
+- Moving, removing or changing something on one phone shows on the other the next time the app is opened there with internet.
 - If both change the same thing, the last change wins. If one removes a memory, it stays removed.
 - Phone photos stay separate. Each phone shows its own.
-- Trips cannot overlap. If two phones without internet start trips on the same days, the app asks the user which days are right.
+- Trips cannot overlap. If both phones have started a trip, the newer one ends the older one. If two trips still have the same days, the app asks the user to change one. Until then, only one of them is in the account.
 
 ## 9. Privacy and safety
 
 - Files and data are encrypted when they are sent and when they are stored.
-- **We could technically open a user's photos.** The services encrypt them, but the user does not hold the only key. The privacy policy must be honest about this, and the app must never claim that only the user can open them.
-- Links to files are temporary and work only for a short time.
+- **We could technically open a user's photos, and see where their hidden areas are.** The services encrypt the data, but the user does not hold the only key. The Privacy page in the app says this, the privacy policy must say it too, and the app must never claim that only the user can open them.
+- Links to files are temporary: one to open a file works for an hour, and one to upload it for a day.
 - Supabase and Cloudflare are American companies. The data is in the EU, but US law can still apply to them.
 - **The code repository is public.** Secret keys stay in Supabase's settings and never go into the code, the app or this file.
 - Tests use example photos, never real ones from users.
 
 ## 10. Build order
 
-| # | Step | Done when |
+| # | Step | State |
 |---|---|---|
-| 1 | **Upload test.** A small test on a real iPhone and a real Android phone, before anything else. It is the biggest risk. | A 1-minute 1080p video arrives complete after the app was closed, the phone was locked and the internet stopped in between |
-| 2 | **Accounts.** Sign up, log in, log out, delete the account | All three ways to log in work on both platforms. The user stays logged in. Deleting the account removes everything, except in the daily copies (section 7). |
-| 3 | **Uploads.** Sections 4, 6 and 7, and the question about older memories (S2) | "Saved" shows only when the files are complete. Two phones cannot go over the limits. Removing deletes the files. |
-| 4 | **A new phone.** Section 8 | After login on an empty phone, all kept memories, trips and hidden areas are back |
-| 5 | **Beta** with the owner and friends | Everyone can use it for a few weeks, and we know how much space people really use |
-| 6 | **Before the public launch** | A second copy of the files in another place, a full privacy policy, a web page for deleting an account (Google Play asks for it), and a decision about a paid plan |
-| Later | **Web version and sharing** | See section 12 |
-
-Step 1 may show that uploads in the background work differently from this plan. Then section 4 changes before we build step 3.
+| 1 | **Accounts:** sign up, log in and log out with an email code, delete the account | Done |
+| 2 | **Uploads:** sections 4, 6 and 7 | Done, while the app is open |
+| 3 | **A new phone:** section 8, with trips and hidden areas | Done |
+| 4 | **Test on real phones.** A 1-minute 1080p video must arrive complete, also after the phone was locked and the internet stopped in between. | Next, when the owner says so. Until now, only a simulator and an emulator were used, with a made-up account. |
+| 5 | **Beta** with the owner and friends. Before it: our own web address for the emails, and the $25 plan at Supabase. Everyone uses the app for a few weeks, and we see how much space people really use. | Open |
+| 6 | **Before the public launch:** a second copy of the files in another place, a full privacy policy, a web page for deleting an account (Google Play asks for it), and a decision about a paid plan | Open |
+| Later | **Web version and sharing:** section 12 | Open |
 
 ## 11. Costs
 
@@ -180,7 +180,7 @@ Not part of the first work. These points are only here so that we do not block t
 - Uploading and sharing are two separate choices. What is uploaded stays private until the user shares it.
 - Suggestion: the user shares one trip, one place or the whole globe with a secret link, and can turn it off.
 - Hidden areas never show on a shared page.
-- Original files contain the exact place. Shared pages must use copies without it. The small photo copies are made from the picture alone, so they should not contain it, but check this on both platforms. Videos would need such a copy.
+- Original files contain the exact place. Shared pages must use copies without it. The small photo copies are made from the picture alone, so they should not contain it, but check this on both platforms first. Videos would need such a copy.
 - Some iPhone videos do not play in every browser. This is not solved yet.
 - Pages that strangers can open need a way to report bad content.
 
@@ -188,32 +188,27 @@ Not part of the first work. These points are only here so that we do not block t
 
 Nobody creates these without the owner. The owner does the sign-up and any payment.
 
-| When | What |
-|---|---|
-| Step 1 | A Cloudflare account with R2, which has a checkout step also for the free amount. A real iPhone, their own or from a friend. |
-| Step 2 | A Supabase account with a project in Frankfurt, a web address, a mail service, and the Apple and Google developer accounts |
-| Before friends use it | OK for the $25 plan |
+| What | When | State |
+|---|---|---|
+| Accounts at Supabase, Cloudflare (R2) and Resend | Before building | Done |
+| Tests on a real iPhone and a real Android phone | Before the beta | Open |
+| Our own web address for the emails | Before friends join. Until then, only the owner gets login codes. | Open |
+| OK for the $25 plan at Supabase | Before friends keep photos they care about | Open |
+| Apple and Google developer accounts | For login with Apple and Google, and for the app stores | Open |
 
-Choose the EU when creating the storage at Cloudflare, and Frankfurt at Supabase. Supabase cannot change it later.
+The app also needs the file `app/supabase-key.ts` to be built. It is not in the repository. [app/README.md](app/README.md) says what goes in it.
 
-## 14. What changes in the PRD
+## 14. What is not built yet
 
-PRD v8 has everything that the owner decided (section 2).
-
-These parts are only suggestions, so they are **not in the PRD yet**:
-
-- **HEIC photos (4.11):** the phone makes the copy that every browser can open, not the server.
-- **Limits (4.10):** a largest file size is added, because the server cannot easily check the length of a video.
-- **First login (4.2):** the question about memories that were kept before (S2).
-- **Hidden areas, logging out and turning automatic upload off:** S3, S4 and S5.
-- **Uploads (4.7):** the PRD says that interrupted uploads continue without starting again. With Cloudflare this is true for 7 days.
-- **The app's texts:** [tasks/reference.md](tasks/reference.md) lists the texts that change back when there is an account. The app should say clearly that keeping uploads, because until now it said that photos stay on the phone.
+- **Uploading while the app is closed.** Now an upload continues the next time the app is open.
+- **Login with Apple and Google.** The PRD has both (section 4.2).
+- **The question before a large upload**, with the number of items and the size (PRD, section 4.6).
+- **How long Supabase and Resend keep their own records** is not checked. The privacy policy needs it.
 
 ## 15. Open questions
 
-1. Are the suggestions S1 to S6 right?
-2. Who has an iPhone for the upload test?
-3. Will there be a paid plan? Suggestion: decide after the beta.
+1. Will there be a paid plan for users? Suggestion: decide after the beta.
+2. Which way of sharing do we want? See section 12.
 
 ## Sources
 

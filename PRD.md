@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft v8, focused on one feature: Living Globe, with Trips and a plan for the backend |
-| **Date** | 24 December 2026 |
+| **Status** | Draft v8, focused on one feature: Living Globe, with Trips and the backend |
+| **Date** | 25 December 2026 |
 | **Platforms** | iOS 16.4 or later and Android 11 or later, built with React Native. A view-only web version follows. |
 | **Name** | "Afterglobe" is a working title. A quick search found no app with this exact name, but no trademark check has been done. |
 
-**Changed from v7:** The backend is chosen, and photos and data are stored in the EU (section 7). Keeping a photo uploads it by itself. The app's owner and their friends test the app before the public launch. The web version will also be for sharing, and both come later (sections 4.11 and 10). [BACKEND.md](BACKEND.md) says how the backend works.
+**Changed from v7:** The backend is chosen and built, and photos and data are stored in the EU (section 7). Keeping a photo uploads it by itself, and a setting turns this off (section 4.7). All trips and hidden areas are saved in the account, also trips with nothing kept (sections 4.12 and 7). Logging out takes the memories off the phone (section 4.8). The app's owner and their friends test the app before the public launch. The web version will also be for sharing, and both come later (sections 4.11 and 10). [BACKEND.md](BACKEND.md) says how the backend works, and what is not built yet.
 
 **Changed from v6:** Trips are added (section 4.12). The user starts a trip, and everything they take during it belongs to that trip. The filter on the globe shows one year or one trip.
 
@@ -57,7 +57,7 @@ For phone photos, the app stores only a small index on the device: a link to the
 
 1. The user sees a welcome screen with the globe and two choices: **Get started** or **Log in**. Log in skips the onboarding. An account is required to use the app.
 2. New users go through eight short onboarding screens (section 4.3), then create an account.
-3. They sign up with email, Apple or Google. With email, they enter a 6-digit code to confirm the address.
+3. They sign up with email, Apple or Google. With email, they enter a 6-digit code each time they log in. There is no password.
 4. The app explains why it needs photo access, and that nothing is uploaded unless they choose it. Then it asks for access.
 5. Photos and videos from the last 2 weeks appear as faint dots where they were taken. Dots appear as the app reads them, so the user does not wait for it to finish.
 6. A short message explains the rule: "These are only on your phone. Keep the ones you love to light up your globe."
@@ -129,6 +129,8 @@ Photos the user does not choose stay on the phone. They are not deleted, and the
 
 Keeping a photo or video uploads it by itself. There is no separate sync button. Nothing else from the phone's library is uploaded.
 
+A setting turns automatic upload off. It is on by default. When it is off, kept memories stay on the phone until the user taps **Upload**. Memories that were kept before the first login are uploaded without asking.
+
 | State | What the user sees |
 |---|---|
 | Waiting | On the globe straight away, with a small "waiting" icon |
@@ -148,7 +150,7 @@ Keeping a photo or video uploads it by itself. There is no separate sync button.
 **Reliability**
 
 - Uploads use Wi-Fi only by default. The user can allow mobile data.
-- Interrupted uploads continue later without starting again.
+- Interrupted uploads continue later without starting again. After 7 days without progress, a file starts again.
 - The app never says "Saved" until the server has confirmed the complete upload.
 - Until then, the app warns that deleting the original from the phone would lose the memory.
 
@@ -158,7 +160,8 @@ Keeping a photo or video uploads it by itself. There is no separate sync button.
 - The app never deletes photos from the phone's library.
 - The user can move a kept memory to the right place on the map. This changes it only in Afterglobe.
 - Deleting a trip never deletes photos, and never takes anything off the globe (section 4.12).
-- Deleting the account deletes all kept memories and trips from our servers.
+- **Logging out** takes the account's memories, trips and hidden areas off the phone. They stay in the account and come back at the next login. If something is not uploaded yet, the app warns first.
+- Deleting the account deletes all kept memories, trips and hidden areas from our servers.
 
 ### 4.9 Special cases
 
@@ -184,6 +187,7 @@ Limits apply only to kept memories. There is no limit on how many phone photos t
 | Photos | 500 |
 | Videos | 50 |
 | Length of one video | 1 minute |
+| Size of one file | 100 MB for a photo, 200 MB for a video |
 
 These limits are agreed for the first version. At roughly 3 MB per photo and 60–130 MB per minute of 1080p video, a full account uses about 5–8 GB. Check this with real files in the technical trial.
 
@@ -204,7 +208,7 @@ The user logs in on a computer and sees their globe on a big screen.
 - It is private and needs a login. Hidden areas are hidden here too.
 - Later, users can also share from here. How sharing works is not decided yet (section 12). Until then, only the user sees their globe.
 - If the account has no kept memories, the page explains how to add them from the phone.
-- Some browsers cannot show iPhone's HEIC photos, so our servers also make a copy that every browser can open.
+- Some browsers cannot show iPhone's HEIC photos, so the phone also uploads a smaller copy that every browser can open.
 
 ### 4.12 Trips
 
@@ -269,7 +273,7 @@ Deleting a trip removes only the name and the period. The app asks first, and sa
 **What we save**
 
 - On the phone: the name, the first and last moment, and which photos the user added or took out by hand.
-- In the account: a trip with at least one kept memory, with its name, its period and which kept memories belong to it. So it is on the web and comes back on a new phone. A trip with nothing kept stays on the phone.
+- In the account: every trip, with its name and its period, also when nothing in it is kept. So trips come back on a new phone and after logging out. Also which kept memories the user added or took out by hand. For photos that are not kept, this choice stays on the phone.
 - We never upload how many phone photos a trip has, or anything about them.
 
 **Special cases**
@@ -279,6 +283,7 @@ Deleting a trip removes only the name and the period. The app asks first, and sa
 | The chosen days overlap another trip | The app names that trip and asks for other days. |
 | Some photos of a trip are in a hidden area | They do not show in the trip or its numbers, and the app does not say that some are missing. |
 | A phone photo in a trip is deleted from the phone | It disappears from the trip. A kept memory stays. |
+| Two phones without internet make trips on the same days | If both trips are active, the newer one ends the older one. If they still have the same days, the app asks the user to change one. |
 | The user travels to another time zone | Nothing moves. A trip is saved as exact moments, not as dates. |
 | A picture saved from a chat during the trip | It belongs to the trip if its date fits. The user can take it out. |
 | The app can see only selected photos, or none | The trip shows what the app can see, and all kept memories. |
@@ -323,10 +328,12 @@ The web version is ready when it shows every saved memory from the account, and 
 
 A map of someone's photos can show where they live and who they spend time with.
 
-- Only chosen items leave the phone.
+- Of the photos and videos, only chosen items leave the phone.
 - Kept memories are private. There is no public profile.
 - The user can hide an area, such as home, from the globe. It is hidden in trips too.
-- The name and days of a trip leave the phone only when something in it is kept.
+- Trips and hidden areas are saved in the account, so they are the same on every phone. Of a trip, that is its name and days. Of a hidden area, it is its name, its size and where it is.
+- After a login, the globe shows nothing until the hidden areas are on the phone.
+- We could technically open what is in an account, also see where hidden areas are. The app says so, and never claims that only the user can.
 - Uploaded files and locations are encrypted when sent and when stored.
 - Everything is stored in the EU: accounts and data at Supabase, photo and video files at Cloudflare. [BACKEND.md](BACKEND.md) has the details.
 
@@ -387,7 +394,7 @@ These targets are starting assumptions, not benchmarks. Adjust them after the fi
 4. **Do the suggested details of Trips feel right in use?** These are one trip at a time, one trip per photo, the date taken as the rule, and the question after 2 weeks. Suggestion: try them on a real trip first.
 5. **How does sharing on the web work?** What can be shared, and who can open it? BACKEND.md, section 12, has a first suggestion. Decide before building it.
 
-**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers. The user starts a trip, and all new photos and videos belong to it. They show on the globe as usual, and the user can choose to see only one trip. Keeping a photo or video uploads it by itself. Accounts and data are at Supabase and files at Cloudflare, both in the EU. The app's owner and their friends test first, then comes the public launch. The web version and sharing are built later.
+**Decided:** users create an account or log in at first launch, before photo access. Phone photos from the last 2 weeks show on the globe as soon as access is given, and the user can add older ones. Photos are saved in original quality, and videos in up to 1080p. Each user can upload up to 500 photos and 50 videos, with each video up to 1 minute long. The web version shows only media stored on our servers. The user starts a trip, and all new photos and videos belong to it. They show on the globe as usual, and the user can choose to see only one trip. Keeping a photo or video uploads it by itself, and a setting turns this off. Trips and hidden areas are saved in the account. Logging out takes everything from the account off the phone. Email login uses only a 6-digit code. Accounts and data are at Supabase and files at Cloudflare, both in the EU. The app's owner and their friends test first, then comes the public launch. The web version and sharing are built later.
 
 ## Sources
 
