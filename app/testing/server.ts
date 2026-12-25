@@ -1,4 +1,4 @@
-import type { Answer, MemoryChange } from '../src/data/server';
+import type { AccountMemory, Answer, MemoryChange } from '../src/data/server';
 
 type Sent = { id: string; fingerprint: string; video: boolean; bytes: number; small_bytes: number; type: string } & Record<string, unknown>;
 export type Saved = Sent & { parts: number[]; small: boolean; uploaded: boolean };
@@ -11,6 +11,8 @@ export class TestServer {
   online = true;
   loggedIn = true;
   room = 500;
+  /** The account was deleted on another phone. */
+  deleted = false;
   /** What was asked, in order. */
   asked: string[] = [];
   /** Answers with this once, for the next question that starts with this name. */
@@ -66,6 +68,10 @@ export class TestServer {
           original: !missing.length ? null : memory.bytes <= PART ? { url: missing[0].url, type: memory.type } : { parts: missing, type: memory.type },
         };
       }),
+    readMemories: async () => this.answer('memories', () => (this.deleted ? [] : [...this.memories.values()].filter(({ uploaded }) => uploaded).map(memory => ({ ...memory }) as unknown as AccountMemory))),
+    isAccountThere: async () => (this.deleted ? { problem: 'login' } : this.answer('account', () => true as const)),
+    openFiles: async (ids: string[], size: string) =>
+      this.answer(`open ${size}`, () => ({ links: Object.fromEntries(ids.filter(id => this.memories.has(id)).map(id => [id, `${id}|${size}`])) })),
     changeMemory: async (id: string, change: MemoryChange) =>
       this.answer(`change ${id}`, () => {
         const memory = this.memories.get(id);

@@ -73,9 +73,13 @@ declare class PhotoIndexModule extends NativeModule<Events> {
   /** Makes a preview copy of a kept photo or video and returns its file name. */
   savePreview(id: string): Promise<string>;
   deletePreview(name: string): Promise<void>;
-  /** How many bytes the pictures from `picture` take. */
+  /** Gets the preview copy of a memory from a link, and returns its file name. Without `mobile` it never uses mobile data. */
+  receivePreview(link: string, mobile: boolean): Promise<string>;
+  /** The photo of a memory in the account, like `picture`. It is downloaded from the link when it is not in the cache. Without a link it then returns null. */
+  accountPicture(memory: string, link: string | null, size: number, mobile: boolean): Promise<string | null>;
+  /** How many bytes the pictures from `picture` and `accountPicture` take. */
   temporarySize(): Promise<number>;
-  /** Deletes the pictures from `picture`. They are made again when needed. It never touches preview copies. */
+  /** Deletes these pictures. They are made again when needed. It never touches preview copies. */
   clearTemporary(): Promise<void>;
   /** Makes the small picture of a kept memory for the map, with an amber edge, and returns its path. The file must not change later. */
   mapPicture(file: string): Promise<string>;

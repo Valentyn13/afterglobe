@@ -41,6 +41,8 @@ export type Item = {
   trip?: number;
   /** Only for kept memories. */
   cover?: Picture;
+  /** Only for a memory that is safe in the account: its id there. */
+  memory?: string;
   /** Only for made-up photos, which are not on the phone. */
   photo?: Picture;
 };
@@ -76,14 +78,20 @@ export type Library = {
   version: number;
 };
 
+/** The small picture is still on its way from the account. The phone can have the photo itself. */
+const notHere = ({ phone_id }: Row): Picture => ({ phoneId: phone_id ?? '' });
+
 const EMPTY: Library = { keptPhotos: 0, keptVideos: 0, used: { photos: 0, videos: 0 }, places: [], newCount: 0, newGroups: [], unplaced: [], areas: [], dots: [], periods: [], trips: [], version: -1 };
 
 const YEAR = "CAST(strftime('%Y', taken_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year";
 
 type Row = { id: number; phone_id: string | null; video: number; seconds: number; large: number; taken_at: number | null; year: number | null; lat: number | null; lng: number | null; town_id: string | null; town: string | null; by_hand: number; located: number; my_trip: number | null };
-type KeptRow = Row & { preview: string };
+type KeptRow = Row & { preview: string; memory: string | null };
 type PhoneRow = Row & { is_new: number };
 const COLUMNS = `id, phone_id, video, seconds, video AND min(width, height) > 1080 AS large, taken_at, ${YEAR}, ${PLACE}, my_lat IS NOT NULL AS by_hand, items.lat IS NOT NULL AS located, my_trip`;
+
+/** From new to old, always in the same order. */
+const ORDER = 'taken_at DESC, id';
 
 export async function readLibrary(): Promise<Library> {
   const { access, version } = photoStatus.get();
@@ -92,9 +100,9 @@ export async function readLibrary(): Promise<Library> {
   const trips = await readTrips(db);
   const toItem = (row: Row): Item => ({ ...itemOf(row), trip: tripAt(trips, row.taken_at, row.my_trip)?.id });
   const folder = PhotoIndex.previewFolder.replace(/\/$/, '');
-  const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview FROM kept JOIN items ON id = item_id ORDER BY taken_at DESC`)).map(row => ({ ...toItem(row), cover: { uri: `${folder}/${row.preview}` } }));
+  const allKept = (await db.getAllAsync<KeptRow>(`SELECT ${COLUMNS}, preview, iif(uploaded_at IS NULL, NULL, memory_id) AS memory FROM kept JOIN items ON id = item_id ORDER BY ${ORDER}`)).map(row => ({ ...toItem(row), cover: row.preview ? { uri: `${folder}/${row.preview}` } : notHere(row), memory: row.memory ?? undefined }));
   // Without photo access the app can't open phone photos, so it does not show them. Kept memories stay.
-  const phone = access === 'none' ? [] : await db.getAllAsync<PhoneRow>(`SELECT ${COLUMNS}, is_new FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept) ORDER BY taken_at DESC`);
+  const phone = access === 'none' ? [] : await db.getAllAsync<PhoneRow>(`SELECT ${COLUMNS}, is_new FROM items WHERE phone_id IS NOT NULL AND id NOT IN (SELECT item_id FROM kept) ORDER BY ${ORDER}`);
 
   // From here on, nothing knows about the photos in hidden areas.
   const shown = (item: Item): item is Dot => item.lat != null && !(areas.length && areaAt(areas, item as Dot));

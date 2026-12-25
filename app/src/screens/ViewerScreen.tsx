@@ -23,10 +23,12 @@ import { PlayButton, Position, VideoClip } from '../components/VideoClip';
 import { Zoomable } from '../components/Zoomable';
 import { formatDayAndTime } from '../data/dates';
 import { removeKept } from '../data/keeping';
-import { pictureOf, useItems, useLibrary, type Item } from '../data/library';
+import { pictureFromAccount, videoFromAccount } from '../data/comingBack';
+import { pictureOf, useItems, useLibrary, type Item, type Picture } from '../data/library';
 import { LIMITS, roomLeft, tooLong } from '../data/limits';
 import { photoStatus } from '../data/photos';
-import { uploadStateOf, uploadStatus } from '../data/uploads';
+import { getSettings } from '../data/settings';
+import { isOffline, mayUseNow, uploadStateOf, uploadStatus } from '../data/uploads';
 import { globeView, widerFor } from '../globe/view';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -127,12 +129,13 @@ type PageProps = {
 };
 
 const Page = memo(({ item, active, width, height, controls, onPlayer, onZoom, onTap, onControls }: PageProps) => {
-  const picture = usePicture(item);
-  const clip = useClip(item, active);
   const { access } = photoStatus.use();
+  const onPhone = !!item.phoneId && access !== 'none';
+  const picture = usePicture(item, active);
+  const clip = useClip(item, onPhone, active);
   const [shape, setShape] = useState(1);
   const failed = clip.failed || picture.failed;
-  const loading = clip.loading || picture.loading;
+  const loading = clip.loading || clip.waiting || picture.loading;
   return (
     <View style={{ width, height }}>
       <Zoomable width={width} height={height} shape={shape} active={active} onZoom={onZoom} onTap={onTap}>
@@ -157,9 +160,10 @@ const Page = memo(({ item, active, width, height, controls, onPlayer, onZoom, on
           onPlayer={onPlayer}
           onEnd={() => onControls(true)}
           onFail={clip.fail}
+          onWait={clip.wait}
         />
       )}
-      {item.video && item.phoneId && access !== 'none' && !clip.uri && !loading && !failed && (
+      {item.video && (onPhone || item.memory) && !clip.uri && !loading && !failed && (
         <PlayButton onPress={() => {
           clip.open();
           onControls(false);
@@ -168,7 +172,7 @@ const Page = memo(({ item, active, width, height, controls, onPlayer, onZoom, on
       {(failed || loading) && (
         <View pointerEvents="box-none" style={styles.message}>
           {failed ? (
-            <View style={styles.failed}><Notice kind="error" {...words.failed} action={{ title: text.tryAgain, onPress: clip.failed ? clip.open : picture.again }} /></View>
+            <View style={styles.failed}><Notice kind="error" {...(item.memory && !onPhone ? words.failedAccount : words.failed)} action={{ title: text.tryAgain, onPress: clip.failed ? clip.open : picture.again }} /></View>
           ) : (
             <Loading item={item} />
           )}
@@ -198,10 +202,14 @@ function Loading({ item }: { item: Item }) {
   );
 }
 
-/** A large copy of the photo. A kept memory falls back on its preview. */
-function usePicture(item: Item) {
-  const { phoneId, cover, photo } = item;
+/** A picture that is ready to show. */
+const ready = (picture?: Picture) => (typeof picture === 'object' && 'phoneId' in picture ? undefined : picture) as ImageURISource | undefined;
+
+/** A large copy of the photo, from the phone or else from the account. Until it is here, or without it, a kept memory shows its preview. */
+function usePicture(item: Item, active: boolean) {
+  const { phoneId, cover, photo, memory, video } = item;
   const [large, setLarge] = useState<{ phoneId: string; uri: string | null } | null>(null);
+  const [full, setFull] = useState<{ memory: string; uri: string | null } | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!phoneId) return;
@@ -214,30 +222,50 @@ function usePicture(item: Item) {
     };
   }, [phoneId, tries]);
   const mine = large?.phoneId === phoneId ? large : null;
-  const source = (mine?.uri ? { uri: mine.uri } : !phoneId || mine ? cover ?? photo : undefined) as ImageURISource | undefined;
+  const small = ready(cover ?? photo);
+  // Of a video, the account has no picture that is larger than the preview.
+  const wanted = memory && !video && active && (!phoneId || (mine && !mine.uri)) ? memory : null;
+  const hasSmall = !!small;
+  useEffect(() => {
+    // Without a small picture there is nothing to see, so then the user's tap is enough to use mobile data.
+    if (!wanted || (hasSmall && !mayUseNow() && !isOffline())) return;
+    let stillWanted = true;
+    pictureFromAccount(wanted, SIZE, { offline: isOffline(), mobile: !hasSmall || getSettings().uploadOnMobile }).then(uri => stillWanted && setFull({ memory: wanted, uri }));
+    return () => {
+      stillWanted = false;
+    };
+  }, [wanted, hasSmall, tries]);
+  const whole = full?.memory === memory ? full : null;
+  const uri = mine?.uri ?? whole?.uri;
+  const source = uri ? { uri } : !phoneId || mine ? small : undefined;
+  const waits = !!wanted && !whole;
   return {
     source,
-    loading: !!phoneId && !mine,
-    failed: !!mine && !source,
+    loading: phoneId && !mine ? true : waits && !source,
+    failed: !source && !video && !waits && (!phoneId || !!mine),
     again: () => {
       setLarge(null);
+      setFull(null);
       setTries(tries + 1);
     },
   };
 }
 
 /** The file of a video, from when the user taps Play until they go to another page. */
-function useClip({ phoneId }: Item, active: boolean) {
-  const [state, setState] = useState<{ uri?: string; loading?: boolean; failed?: boolean }>({});
+function useClip({ phoneId, memory }: Item, onPhone: boolean, active: boolean) {
+  const [state, setState] = useState<{ uri?: string; loading?: boolean; /** It is open, but the internet is slow. */ waiting?: boolean; failed?: boolean }>({});
   useEffect(() => {
     if (!active) setState({});
   }, [active]);
   return {
     ...state,
     fail: () => setState({ failed: true }),
+    wait: useCallback((waiting: boolean) => setState(now => (now.uri && !!now.waiting !== waiting ? { ...now, waiting } : now)), []),
     open: async () => {
       setState({ loading: true });
-      const next = await PhotoIndex.videoFile(phoneId!).then(uri => ({ uri }), () => ({ failed: true }));
+      const inAccount = () => (memory && !isOffline() ? videoFromAccount(memory) : Promise.reject(new Error('The account cannot be asked')));
+      const file = onPhone ? PhotoIndex.videoFile(phoneId!).catch(inAccount) : inAccount();
+      const next = await file.then(uri => ({ uri }), () => ({ failed: true }));
       // The user can be on another page by now.
       setState(now => (now.loading ? next : now));
     },
@@ -261,14 +289,13 @@ function Actions({ item }: { item: Item }) {
   const { used, areas } = useLibrary();
   const limited = photoStatus.use().access === 'limited';
   const { keep, progress, failed } = useKeep();
-  const saved = !uploadStateOf(item.id, uploadStatus.use());
   if (isMadeUp(item)) return <Notice {...text.keep.madeUp} />;
   const move = () => navigate('PlaceOnMap', { items: [item.id] });
   if (item.lat == null) return <Button title={words.place} onPress={move} />;
   if (item.cover) {
     return (
       <>
-        {!item.phoneId && <Notice icon="imageOff" {...words.onlyCopy(item.video, limited, saved)} />}
+        {!item.phoneId && !item.memory && <Notice icon="imageOff" {...words.onlyCopy(item.video, limited)} />}
         <UploadStateNotice item={item} />
         <SideBySide>
           <Button kind="quiet" title={words.move} onPress={move} style={styles.move} />

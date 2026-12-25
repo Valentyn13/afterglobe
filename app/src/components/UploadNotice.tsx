@@ -17,18 +17,19 @@ export function useUploadCounts() {
     const state = uploadStateOf(id, status);
     if (state) counts[state === 'local' || state === 'failed' ? state : 'sending'] += 1;
   }
-  return { ...counts, quiet, waitsFor: status.waitsFor };
+  return { ...counts, quiet, waitsFor: status.waitsFor, coming: status.coming, comingWaitsFor: status.comingWaitsFor };
 }
 
-/** Says when something is not in the account and does not get there by itself. While it is uploaded, there is nothing to do, so then this is empty. */
+/** Says when something is not in the account and does not get there by itself. The same for pictures that do not come from the account. While it is uploaded, there is nothing to do, so then this is empty. */
 export function UploadNotice() {
-  const { local, failed, sending, quiet, waitsFor } = useUploadCounts();
-  if (!local && !failed && !(sending && waitsFor)) return null;
+  const { local, failed, sending, quiet, waitsFor, coming, comingWaitsFor } = useUploadCounts();
+  if (!local && !failed && !(sending && waitsFor) && !(coming && comingWaitsFor)) return null;
   return (
     <View style={styles.notices}>
       {failed > 0 && <Notice kind="error" {...words.failedMany(quiet ? null : failed)} action={{ title: text.tryAgain, onPress: run(tryAgain) }} />}
       {local > 0 && <Notice icon="phone" {...words.localMany(quiet ? null : local)} action={{ title: words.upload, onPress: run(uploadAll) }} />}
       {sending > 0 && waitsFor && <Notice icon="waiting" {...words.waitingMany(quiet ? null : sending, waitsFor)} />}
+      {coming > 0 && comingWaitsFor && <Notice icon="waiting" {...words.comingMany(quiet ? null : coming, comingWaitsFor)} />}
     </View>
   );
 }

@@ -125,6 +125,25 @@ class PhotoIndexModule : Module() {
     }
     AsyncFunction("deletePreview") { name: String -> File(previews, File(name).name).delete() }
 
+    AsyncFunction("receivePreview") Coroutine { link: String, mobile: Boolean ->
+      withContext(Dispatchers.IO) { "${UUID.randomUUID()}.jpg".also { receive(URL(link), File(previews, it), mobile) } }
+    }
+    AsyncFunction("accountPicture") Coroutine { memory: String, link: String?, size: Int, mobile: Boolean ->
+      withContext(Dispatchers.IO) {
+        val file = File(pictures, "$memory-$size.jpg")
+        if (!file.exists()) {
+          val original = File(context.cacheDir, UUID.randomUUID().toString())
+          try {
+            receive(URL(link ?: return@withContext null), original, mobile)
+            write(decode(ImageDecoder.createSource(original), size), file)
+          } finally {
+            original.delete()
+          }
+        }
+        Uri.fromFile(file).toString()
+      }
+    }
+
     AsyncFunction("temporarySize") Coroutine { ->
       withContext(Dispatchers.IO) { pictures.walk().filter { it.isFile }.sumOf { it.length() }.toDouble() }
     }
@@ -320,11 +339,13 @@ class PhotoIndexModule : Module() {
         if (scale >= 1) frame else Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt(), (frame.height * scale).toInt(), true)
       }
     }
-    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-      val scale = size.toDouble() / maxOf(info.size.width, info.size.height)
-      if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-    }
+    return decode(ImageDecoder.createSource(context.contentResolver, uri), size)
+  }
+
+  private fun decode(source: ImageDecoder.Source, size: Int) = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+    val scale = size.toDouble() / maxOf(info.size.width, info.size.height)
+    if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
   }
 
   /** A square with round corners and an amber edge, 61 points wide, three pixels for each point. The iPhone version draws the same. */
@@ -443,11 +464,38 @@ class PhotoIndexModule : Module() {
     minOf(number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
   }
 
+  /** The phone can have left the Wi-Fi a moment ago. */
+  private fun checkNetwork(mobile: Boolean) {
+    val network = context.getSystemService(ConnectivityManager::class.java)
+    if (!mobile && network.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) throw PhotoIndexException("No Wi-Fi")
+  }
+
+  /** Downloads a file. It gets its name only when all of it is here. */
+  private fun receive(from: URL, file: File, mobile: Boolean) {
+    checkNetwork(mobile)
+    file.parentFile?.mkdirs()
+    val unfinished = File(file.path + ".new")
+    val connection = from.openConnection() as HttpURLConnection
+    try {
+      connection.connectTimeout = 30_000
+      connection.readTimeout = 60_000
+      if (connection.responseCode != 200) throw PhotoIndexException("The storage answered ${connection.responseCode}")
+      val bytes = connection.contentLengthLong
+      unfinished.outputStream().use {
+        connection.inputStream.copyTo(it, 64 * 1024)
+        it.fd.sync()
+      }
+      if (bytes >= 0 && unfinished.length() != bytes) throw PhotoIndexException("The file is too short")
+      if (!unfinished.renameTo(file)) throw PhotoIndexException("The file could not be saved")
+    } finally {
+      connection.disconnect()
+      unfinished.delete()
+    }
+  }
+
   /** Returns the answer of the server. */
   private fun sendFile(to: URL, file: File, from: Long, bytes: Long, type: String?, mobile: Boolean): Int {
-    val network = context.getSystemService(ConnectivityManager::class.java)
-    // The phone can have left the Wi-Fi a moment ago.
-    if (!mobile && network.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) throw PhotoIndexException("No Wi-Fi")
+    checkNetwork(mobile)
     val connection = to.openConnection() as HttpURLConnection
     try {
       connection.requestMethod = "PUT"

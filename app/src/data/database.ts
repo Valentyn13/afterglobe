@@ -116,6 +116,11 @@ export const VERSIONS = [
     INSERT OR IGNORE INTO removed VALUES (old.memory_id);
   END;
   `,
+  `
+  -- Only for a memory that came from the account: how large its file is there. Its "preview" is '' until the small picture has arrived.
+  ALTER TABLE kept ADD COLUMN account_bytes INTEGER;
+  CREATE INDEX items_taken ON items (taken_at);
+  `,
 ];
 
 /** The user said something about it: a place or a trip. It stays in the database when the photo is gone, because the photo can come back. */

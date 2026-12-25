@@ -19,6 +19,8 @@ export class TestPhone {
   uploads = new Set<string>();
   /** The storage on the internet. */
   send: (link: string, file: string, from: number, bytes: number, type: string | null, mobile: boolean) => number | Promise<number> = () => 200;
+  /** Gets a file from the internet. It throws when that fails. */
+  receive: (link: string, mobile: boolean) => void | Promise<void> = () => {};
   /** No copy can be written, like on a full phone. */
   full = false;
   /** Runs after each batch, to take a photo or stop in the middle of a scan. */
@@ -134,6 +136,17 @@ export class TestPhone {
     },
     deletePreview: async (name: string) => {
       this.previews.delete(name);
+    },
+    receivePreview: async (link: string, mobile: boolean) => {
+      await this.receive(link, mobile);
+      const name = `from ${link.split('|')[0]}.jpg`;
+      this.previews.add(name);
+      return name;
+    },
+    accountPicture: async (memory: string, link: string | null, _size: number, mobile: boolean) => {
+      if (!link) return null;
+      await this.receive(link, mobile);
+      return `file:///cache/${memory}`;
     },
     prepareUpload: async (name: string, id: string, small: string) => {
       const photo = this.photos.find(one => one.id === id);

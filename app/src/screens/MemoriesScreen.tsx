@@ -15,6 +15,7 @@ import { Txt } from '../components/Txt';
 import { useRoom, useSameTop, WIDEST } from '../components/useRoom';
 import { formatMonths } from '../data/dates';
 import { group, pictureOf, useLibrary, type Item, type KeptPlace, type Picture } from '../data/library';
+import { useSettings } from '../data/settings';
 import { formatTrip } from '../data/trips';
 import { text } from '../text';
 import { colors, radius } from '../theme/theme';
@@ -29,7 +30,8 @@ export function MemoriesScreen() {
   const { insets, padding, sideways } = useRoom();
   const bottom = useTabBarSpace();
   const { keptPhotos, keptVideos, places } = useLibrary();
-  const { sending, quiet, waitsFor } = useUploadCounts();
+  const { sending, quiet, waitsFor, coming, comingWaitsFor } = useUploadCounts();
+  const { account, accountRead } = useSettings();
   const [by, setBy] = useState<By>('places');
   const columns = sideways ? 2 : 1;
   const rows = useMemo(() => Array.from({ length: Math.ceil(places.length / columns) }, (_, i) => places.slice(i * columns, (i + 1) * columns)), [places, columns]);
@@ -41,7 +43,11 @@ export function MemoriesScreen() {
   const open = useCallback(({ id, place }: KeptPlace) => navigate('Place', { id, name: place }), [navigate]);
   const header = (
     <View onLayout={({ nativeEvent }) => { headerHeight.current = nativeEvent.layout.height - insets.top; }} style={[styles.header, padding, { paddingTop: insets.top + TOP }]}>
-      <TabTitle title={words.title} subtitle={`${text.keptIn(keptPhotos + keptVideos, places.length)}${sending && !waitsFor ? `, ${text.uploads.now(quiet ? null : sending)}` : ''}`} />
+      <TabTitle title={words.title} subtitle={[
+        text.keptIn(keptPhotos + keptVideos, places.length),
+        coming > 0 && !comingWaitsFor && text.uploads.coming(quiet ? null : coming),
+        sending > 0 && !waitsFor && text.uploads.now(quiet ? null : sending),
+      ].filter(Boolean).join(', ')} />
       <UploadNotice />
       <View style={styles.by}>
         <Segments options={BY} selected={by} onSelect={setBy} />
@@ -53,7 +59,11 @@ export function MemoriesScreen() {
     return (
       <TabScreen title={words.title}>
         <View style={styles.by}><Segments options={BY} selected={by} onSelect={setBy} /></View>
-        <EmptyState icon="images" title={words.empty.title} body={words.empty.body} action={{ title: words.empty.button, onPress: () => navigate('Tabs', { screen: 'Globe' }) }} />
+        {account && accountRead !== account.id ? (
+          <EmptyState icon="images" {...words.looking} />
+        ) : (
+          <EmptyState icon="images" title={words.empty.title} body={words.empty.body} action={{ title: words.empty.button, onPress: () => navigate('Tabs', { screen: 'Globe' }) }} />
+        )}
       </TabScreen>
     );
   }

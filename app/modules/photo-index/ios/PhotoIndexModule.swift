@@ -116,6 +116,22 @@ public class PhotoIndexModule: Module {
       try? FileManager.default.removeItem(at: Self.previews.appendingPathComponent((name as NSString).lastPathComponent))
     }
 
+    AsyncFunction("receivePreview") { (link: String, mobile: Bool) async throws -> String in
+      let name = "\(UUID().uuidString).jpg"
+      try await Self.receive(link, to: Self.previews.appendingPathComponent(name), mobile: mobile)
+      return name
+    }
+    AsyncFunction("accountPicture") { (memory: String, link: String?, size: Int, mobile: Bool) async throws -> String? in
+      let file = Self.pictures.appendingPathComponent("\(memory)-\(size).jpg")
+      if FileManager.default.fileExists(atPath: file.path) { return file.absoluteString }
+      guard let link else { return nil }
+      let original = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: original) }
+      try await Self.receive(link, to: original, mobile: mobile)
+      try Self.write(UIImage(cgImage: Self.smaller(original, size: size)), to: file)
+      return file.absoluteString
+    }
+
     AsyncFunction("temporarySize") { () async -> Double in
       Self.temporaryFiles().reduce(0) { $0 + Double((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
@@ -331,10 +347,7 @@ public class PhotoIndexModule: Module {
 
   /// A square with round corners and an amber edge, 61 points wide, three pixels for each point. The Android version draws the same.
   private static func drawMapPicture(_ file: URL, to: URL) throws {
-    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 400] as CFDictionary
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, small) else {
-      throw PhotoIndexError(message: "The picture could not be opened")
-    }
+    let photo = try smaller(file, size: 400)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 3
     let png = UIGraphicsImageRenderer(size: CGSize(width: 61, height: 61), format: format).pngData { context in
@@ -351,6 +364,28 @@ public class PhotoIndexModule: Module {
     }
     try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
     try png.write(to: to, options: .atomic)
+  }
+
+  /// Downloads a file. It gets its name only when all of it is here.
+  private static func receive(_ link: String, to file: URL, mobile: Bool) async throws {
+    guard let from = URL(string: link) else { throw PhotoIndexError(message: "Not an address") }
+    var request = URLRequest(url: from, timeoutInterval: 60)
+    request.allowsCellularAccess = mobile
+    let (arrived, answer) = try await network.download(for: request)
+    defer { try? FileManager.default.removeItem(at: arrived) }
+    let status = (answer as? HTTPURLResponse)?.statusCode ?? 0
+    guard status == 200 else { throw PhotoIndexError(message: "The storage answered \(status)") }
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.moveItem(at: arrived, to: file)
+  }
+
+  /// The picture in a file, upright, with the long side of `size` at most. The whole photo is never in memory.
+  private static func smaller(_ file: URL, size: Int) throws -> CGImage {
+    let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+      throw PhotoIndexError(message: "The picture could not be opened")
+    }
+    return picture
   }
 
   private static func write(_ image: UIImage, to file: URL) throws {

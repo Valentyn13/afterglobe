@@ -27,9 +27,16 @@ jest.mock('@supabase/supabase-js', () => {
     getSession: jest.fn(async (): Promise<object> => ({ data: { session: { user } }, error: null })),
   };
   // Uploads have their own tests. Here, every memory is in the account at once.
-  const functions = { invoke: jest.fn(async (name: string, { body }: { body?: { id: string } } = {}): Promise<object> => ({ data: name === 'delete-account' ? { deleted: true } : { id: body?.id, uploaded: true }, error: null })) };
+  const functions = { invoke: jest.fn(async (name: string, { body }: { body?: { id: string } } = {}): Promise<object> => ({ data: name === 'delete-account' ? { deleted: true } : name === 'open-files' ? { links: Object.fromEntries((body as unknown as { ids: string[] }).ids.map(id => [id, `https://files/${id}`])) } : { id: body?.id, uploaded: true }, error: null })) };
   const done = () => ({ eq: async () => ({ error: null, status: 204 }) });
-  return { auth, functions, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions, from: () => ({ update: done, delete: done }) }) };
+  // The account has what this phone has uploaded. A test can add what another phone kept.
+  const others: object[] = [];
+  const all = async () => {
+    const db = await require('../src/data/database').database();
+    const here = await db.getAllAsync("SELECT memory_id AS id, video, my_lat, my_lng, my_town_id, my_town, my_trip IS 0 AS no_trip FROM kept JOIN items ON items.id = item_id WHERE uploaded_at IS NOT NULL");
+    return { data: [...here.filter(({ id }: { id: string }) => !others.some(other => (other as { id: string }).id === id)), ...others], error: null, status: 200 };
+  };
+  return { auth, functions, others, FunctionRegion: { EuWest1: 'eu-west-1' }, createClient: () => ({ auth, functions, from: () => ({ update: done, delete: done, select: () => ({ not: all }) }) }) };
 });
 jest.mock('@rnmapbox/maps', () => ({
   __esModule: true,
@@ -620,7 +627,7 @@ describe('the globe', () => {
     test('with automatic upload off they stay on the phone until the user taps Upload', async () => {
       await open({});
       tap('Profile', 'Settings');
-      expect(page()).toContain('Uploads use Wi-Fi only. Your original videos stay on your phone.');
+      expect(page()).toContain('Uploads, and pictures from your account, use Wi-Fi only. A video that you play can use mobile data. Your original videos stay on your phone.');
       change('Upload automatically', false);
       expect(page()).toContain('What you keep stays on this phone until you tap Upload in Memories.');
       functions.invoke.mockClear();
@@ -676,6 +683,96 @@ describe('the globe', () => {
       expect(page()).not.toContain('waiting');
     });
 
+    describe('from another phone', () => {
+      const { others }: { others: object[] } = require('@supabase/supabase-js');
+      const facts = { kept_at: '2025-05-14T18:00:00+00:00', width: 4000, height: 3000, seconds: 0, bytes: 5, lat: 38.72, lng: -9.14, town_id: '2267057', town: 'Lisbon', my_lat: null, my_lng: null, my_town_id: null, my_town: null, no_trip: false };
+      const images = () => app.root.findAll(item => (item.type as unknown) === 'Image').map(({ props }) => props.source?.uri).filter(Boolean);
+      beforeEach(() => {
+        others.push({ ...facts, id: 'photo-1', video: false, taken_at: '2025-05-14T10:00:00.5+00:00' }, { ...facts, id: 'video-1', video: true, seconds: 20, taken_at: '2025-05-14T11:00:00+00:00' });
+        saveSettings({ accountRead: null, uploadedTo: null });
+      });
+      afterEach(() => {
+        others.length = 0;
+        phone.receive = () => {};
+      });
+
+      test('memories show, and the full photo and the video come when they are opened', async () => {
+        await open({});
+        tap('Memories');
+        expect(page()).toContain('Lisbon\n2 kept, May 2025');
+        expect(images()).toContain('file:///previews/from https://files/video-1.jpg');
+        tap('Lisbon2 kept…');
+        await wait();
+        tap('Photo, Lisbon, …');
+        await wait();
+        expect(images()).toContain('file:///cache/photo-1');
+        expect(page()).not.toMatch(/original|upload/);
+        tap('Remove from globe');
+        expect(page()).toContain('The copy in your account is deleted too, and you cannot get it back.');
+        tap('Keep it', 'Back', 'Video, Lisbon, …');
+        await wait();
+        tap('Play');
+        await wait();
+        expect(app.root.findAll(item => (item.type as unknown) === 'VideoView')[0].props.player.uri).toBe('https://files/video-1');
+      });
+
+      test('without the internet the small picture stays, and the video says why it does not open', async () => {
+        await open({});
+        phone.receive = () => { throw new Error('No connection'); };
+        functions.invoke.mockImplementation(async () => ({ data: null, error: { name: 'FunctionsFetchError' } }));
+        tap('Memories', 'Lisbon2 kept…');
+        await wait();
+        tap('Photo, Lisbon, …');
+        await wait();
+        expect(images()).toContain('file:///previews/from https://files/photo-1.jpg');
+        expect(page()).not.toContain('cannot be opened');
+        tap('Back', 'Video, Lisbon, …');
+        await wait();
+        tap('Play');
+        await wait();
+        expect(page()).toContain('This cannot be opened now\nIt is in your account, so your phone needs the internet to open it.');
+        // When the phone knows that it is offline, it does not even ask, so the user does not wait.
+        await openWith({ isConnected: false });
+        functions.invoke.mockClear();
+        tap('Memories', 'Lisbon2 kept…');
+        await wait();
+        tap('Video, Lisbon, …');
+        await wait();
+        tap('Play');
+        await wait();
+        expect(page()).toContain('This cannot be opened now');
+        expect(functions.invoke).not.toHaveBeenCalled();
+      });
+
+      test('without Wi-Fi the places show, and the pictures wait', async () => {
+        net.type = 'CELLULAR';
+        await open({});
+        tap('Memories');
+        expect(page()).toContain('Lisbon\n2 kept, May 2025');
+        expect(page()).toContain('2 pictures from your account are waiting for Wi-Fi\nYou can allow mobile data in Settings.');
+        // The user opens one, and there is nothing else to see.
+        tap('Lisbon2 kept…');
+        await wait();
+        tap('Photo, Lisbon, …');
+        await wait();
+        expect(images()).toContain('file:///cache/photo-1');
+        // Deleting the account says what is lost.
+        tap('Back', 'Back', 'Profile', 'Settings', 'Delete account');
+        expect(page()).toContain('Of memories without the original on this phone, only a small picture stays here.');
+      });
+
+      test('until the account has answered, Memories does not say that nothing is kept', async () => {
+        Object.assign(net, { isConnected: false });
+        await open({});
+        tap('Memories');
+        expect(page()).toContain('Looking in your account');
+        others.length = 0;
+        await openWith({});
+        tap('Memories');
+        expect(page()).toContain('Nothing kept yet');
+      });
+    });
+
     test('with hidden areas it gives no numbers', async () => {
       await open({});
       act(() => saveSettings({ autoUpload: false }));
@@ -693,7 +790,7 @@ describe('the globe', () => {
     const now = new Date();
     const at = (minutes: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0).getTime() - DAY + minutes * 60_000;
     const label = (kind: string, minutes: number, town = 'Lviv') => `${kind}, ${town}, Yesterday, 00:${String(minutes).padStart(2, '0')}…`;
-    const kept = async () => (await (await database()).getAllAsync<{ phone_id: string | null }>('SELECT phone_id FROM kept JOIN items ON id = item_id ORDER BY phone_id')).map(row => row.phone_id);
+    const kept = async () => (await (await database()).getAllAsync<{ phone_id: string | null }>('SELECT phone_id FROM kept JOIN items ON id = item_id ORDER BY length(phone_id), phone_id')).map(row => row.phone_id);
     const hold = (name: string) => act(() => { button(name).props.onLongPress(); });
     /** Opens everything from the first town on the map. */
     const openTown = async () => {
@@ -926,7 +1023,9 @@ describe('the globe', () => {
       phone.delete(id);
       await act(checkPhotos);
       await wait();
-      expect(page()).toContain('The original is not on this phone\nHere you see a smaller copy.');
+      // The full photo comes from the account, so there is nothing to say.
+      expect(page()).not.toContain('The original is not on this phone');
+      expect(app.root.findAll(item => (item.type as unknown) === 'Image' && /^file:\/\/\/cache\//.test(item.props.source?.uri)).length).toBeGreaterThan(0);
       tap('Remove from globe');
       expect(page()).toContain('The copy in your account is deleted too, and you cannot get it back.');
       tap('Remove the only copy');

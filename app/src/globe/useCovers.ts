@@ -18,7 +18,9 @@ export function useCovers(covers: Shape['covers']) {
     async (names: string[]) => {
       const wanted = [...new Set(names)].flatMap(name => {
         const cover = covers.get(name);
-        return cover && !same(made.current.get(name), cover) ? [{ name, cover }] : [];
+        // Its picture is still on the way from the account. Until then, the amber circle shows.
+        if (!cover || (typeof cover === 'object' && 'phoneId' in cover)) return [];
+        return !same(made.current.get(name), cover) ? [{ name, cover }] : [];
       });
       if (!wanted.length) return;
       wanted.forEach(({ name, cover }) => made.current.set(name, cover));

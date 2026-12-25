@@ -31,6 +31,8 @@ export type Settings = {
   uploadKeptUntil: number;
   /** The id of the account that has what was uploaded. */
   uploadedTo: string | null;
+  /** The id of the account whose memories are on this phone. Until then, the app does not know what was kept. */
+  accountRead: string | null;
   /** Also without Wi-Fi. */
   uploadOnMobile: boolean;
   /** Which map style the globe has. */
@@ -54,7 +56,7 @@ export type Settings = {
 };
 
 const KEY = 'settings';
-const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null, uploadOnMobile: false, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, videoQualitySeen: false, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
+const DEFAULTS: Settings = { account: null, firstLaunchDone: false, firstLaunch: [], firstPhotos: 'done', showPhonePhotos: true, autoUpload: true, uploadKeptUntil: 0, uploadedTo: null, accountRead: null, uploadOnMobile: false, look: 'dark', grouping: 'late', splitting: 'early', answers: {}, videoQualitySeen: false, selectedPhotosSeen: false, testOptions: false, testDots: false, testMemories: false, examplePhotos: false };
 
 // Read at once, before the first screen is drawn, so the app never starts on the wrong one.
 function load(): Settings {

@@ -8,6 +8,7 @@ import { Press } from '../components/Press';
 import { BottomSheet } from '../components/Sheet';
 import { Txt } from '../components/Txt';
 import { cleanEmail, CODE_LENGTH, deleteAccount, enterCode, logOut, looksLikeEmail, sendCode, WAIT, type Problem } from '../data/account';
+import { useLibrary } from '../data/library';
 import { getSettings, saveSettings } from '../data/settings';
 import type { RootParams } from '../navigation/routes';
 import { text } from '../text';
@@ -202,6 +203,7 @@ export function DeleteAccountSheet({ navigation }: NativeStackScreenProps<RootPa
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const say = words.delete;
+  const lost = useLibrary().dots.some(({ cover, phoneId }) => cover && !phoneId);
   const remove = async () => {
     if (busy) return;
     setProblem(undefined);
@@ -213,7 +215,7 @@ export function DeleteAccountSheet({ navigation }: NativeStackScreenProps<RootPa
   return (
     <BottomSheet
       title={say.title}
-      body={say.body}
+      body={say.body(lost)}
       onClose={close}
       footer={
         <View style={styles.buttons}>

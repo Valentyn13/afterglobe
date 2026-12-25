@@ -138,7 +138,7 @@ const Tiles = memo(({ items, picks, kept, uploads, hint, off, size, left, onPres
           state={picks == null ? (kept[i] === '1' ? 'kept' : 'normal') : off(item) ? 'off' : picks[i] === '1' ? 'selected' : 'empty'}
           hint={hint}
           seconds={item.video ? item.seconds : undefined}
-          previewOnly={!!item.cover && !item.phoneId && !item.photo}
+          previewOnly={!!item.cover && !item.phoneId && !item.photo && !item.memory}
           upload={states[i][0] || undefined}
           percent={Number(states[i][1] ?? 0)}
           onPress={() => onPress(item)}

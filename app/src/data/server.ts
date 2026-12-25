@@ -20,10 +20,10 @@ export const supabase = () => (client ??= createClient(SUPABASE_URL, SUPABASE_KE
 export type Answer<T> = { data: T; problem?: undefined } | { data?: undefined; problem: string };
 
 /** Calls one of our functions. Its reasons are in supabase/functions. */
-export async function callServer<T>(name: string, body: object): Promise<Answer<T>> {
+export async function callServer<T>(name: string, body: object, timeout = 60_000): Promise<Answer<T>> {
   try {
     // Without a region it runs close to the user, which can be outside the EU.
-    const { data, error } = await supabase().functions.invoke(name, { body, region: FunctionRegion.EuWest1, timeout: 60_000 });
+    const { data, error } = await supabase().functions.invoke(name, { body, region: FunctionRegion.EuWest1, timeout });
     if (!error) return { data };
     if (error.name === 'FunctionsFetchError') return { problem: 'offline' };
     if (error.context?.status === 401) return { problem: 'login' };
@@ -40,13 +40,42 @@ async function tell(request: () => PromiseLike<{ error: object | null; status: n
     const { error, status } = await request();
     if (!error) return { data: true };
     if (!status) return { problem: 'offline' };
-    console.warn('The account did not take a change', error);
+    console.warn('The account refused', error);
     return { problem: status === 401 ? 'login' : 'failed' };
   } catch (error) {
-    console.warn('The account did not take a change', error);
+    console.warn('The account could not be asked', error);
     return { problem: 'failed' };
   }
 }
+
+/** A memory in the account. All its files are there. */
+export type AccountMemory = {
+  id: string; video: boolean; taken_at: string | null; kept_at: string; width: number; height: number; seconds: number; bytes: number;
+  lat: number | null; lng: number | null; town_id: string | null; town: string | null;
+} & MemoryChange;
+const COLUMNS = 'id, video, taken_at, kept_at, width, height, seconds, bytes, lat, lng, town_id, town, my_lat, my_lng, my_town_id, my_town, no_trip';
+
+/** Everything the user has in the account. */
+export async function readMemories(): Promise<Answer<AccountMemory[]>> {
+  let data: AccountMemory[] = [];
+  const answer = await tell(async () => {
+    const said = await supabase().from('memories').select(COLUMNS).not('uploaded_at', 'is', null);
+    data = said.data ?? [];
+    return said;
+  });
+  return answer.problem === undefined ? { data } : answer;
+}
+
+/** `login` when the account was deleted. */
+export const isAccountThere = () =>
+  tell(async () => {
+    const { error } = await supabase().auth.getUser();
+    // The server says 403 when there is no such user any more.
+    return { error, status: error?.status === 403 ? 401 : error?.status ?? 0 };
+  });
+
+/** Links to see files. A memory without a link is gone. The user can be waiting for it, so it gives up sooner. */
+export const openFiles = (ids: string[], size: 'small' | 'original') => callServer<{ links: Record<string, string> }>('open-files', { ids, size }, 15_000);
 
 export type MemoryChange = { my_lat: number | null; my_lng: number | null; my_town_id: string | null; my_town: string | null; no_trip: boolean };
 /** It is fine when the memory is not in the account. */
